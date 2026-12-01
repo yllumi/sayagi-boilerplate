@@ -1,16 +1,18 @@
 <script lang="ts">
-  import { link } from 'svelte-spa-router'
+  import { Block, Button, Navbar, Page } from 'framework7-svelte'
 </script>
 
-<svelte:head>
-  <title>404 · Sayagi Svelte</title>
-</svelte:head>
+<Page name="notfound">
+  <Navbar title="Tidak ditemukan" backLink="Kembali" />
 
-<div class="mx-auto flex w-full max-w-lg flex-col items-center px-4 py-24 text-center">
-  <span class="badge badge-warning badge-outline">404</span>
-  <h1 class="mt-4 text-3xl font-bold tracking-tight">Halaman tidak ditemukan</h1>
-  <p class="mt-2 text-base-content/60">
-    Route Svelte yang Anda buka tidak terdaftar di <code class="text-xs">src/App.svelte</code>.
-  </p>
-  <a class="btn btn-primary mt-6" href="/" use:link>Kembali ke beranda</a>
-</div>
+  <Block class="text-align-center">
+    <div
+      class="display-flex flex-direction-column justify-content-center align-items-center"
+      style="min-height: 60vh"
+    >
+      <div style="font-size: 64px; font-weight: 800; letter-spacing: -0.04em">404</div>
+      <p style="max-width: 280px">Halaman yang Anda tuju tidak terdaftar di router aplikasi ini.</p>
+      <Button fill raised href="/">Kembali ke beranda</Button>
+    </div>
+  </Block>
+</Page>

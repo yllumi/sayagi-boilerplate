@@ -40,6 +40,14 @@ Route::get('/spa/', function () {
     ]);
 });
 
+// Framework7 router uses hash-style URLs (#!/dashboard/). Plain paths are
+// redirected into that form so old links keep working.
 Route::get('/spa/{path:.+}', function (string $path) {
-    return redirect('/spa/#' . ltrim($path, '/'));
+    $target = trim($path, '/');
+
+    if ($target === '') {
+        return redirect('/spa/');
+    }
+
+    return redirect('/spa/#!/' . $target . (str_contains($target, '.') ? '' : '/'));
 });

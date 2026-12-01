@@ -1,89 +1,97 @@
 <script lang="ts">
-  import { link, push } from 'svelte-spa-router'
+  import { Block, BlockTitle, Button, List, ListInput, Link, Navbar, Page } from 'framework7-svelte'
   import { auth } from '../lib/auth.svelte'
   import { PANEL_URL } from '../lib/config'
 
+  let { f7router }: { f7router?: { navigate: (url: string, options?: object) => void } } = $props()
+
   let username = $state('')
   let password = $state('')
-  let showPassword = $state(false)
 
-  async function submit(event: SubmitEvent) {
-    event.preventDefault()
+  async function submit() {
+    if (username.trim() === '' || password === '') {
+      auth.error = 'Username/email dan password wajib diisi.'
+      return
+    }
 
     if (await auth.login(username.trim(), password)) {
       password = ''
-      await push('/dashboard')
+      f7router?.navigate('/dashboard/', { replaceState: true })
     }
   }
 </script>
 
-<svelte:head>
-  <title>Masuk · Sayagi Svelte</title>
-</svelte:head>
+<Page name="login">
+  <Navbar title="Masuk" backLink="Kembali" />
 
-<div class="mx-auto flex w-full max-w-md flex-col justify-center px-4 py-16">
-  <div class="card border border-base-300 bg-base-100 shadow-sm">
-    <div class="card-body">
-      <h1 class="card-title text-2xl">Masuk</h1>
-      <p class="text-sm text-base-content/70">
-        Gunakan akun panel sayagi. Akun dibuat lewat <code class="text-xs">composer setup</code>
-        atau <code class="text-xs">php webman sayagi:user:create</code>.
+  {#if auth.isAuthenticated}
+    <Block>
+      <p>
+        Anda sudah masuk sebagai <b>{auth.user?.name ?? auth.user?.username ?? 'pengguna'}</b>.
       </p>
+      <Button large fill raised href="/dashboard/">Buka dashboard</Button>
+    </Block>
+  {:else}
+    <Block>
+      <p>
+        Gunakan akun panel sayagi. Akun dibuat lewat <code>composer setup</code> atau
+        <code>php webman sayagi:user:create</code>.
+      </p>
+    </Block>
 
-      {#if auth.isAuthenticated}
-        <div class="alert alert-success mt-4 text-sm">
-          Anda sudah masuk sebagai <strong>{auth.user?.name ?? auth.user?.username}</strong>.
+    <List strong inset>
+      <ListInput
+        label="Username atau email"
+        type="text"
+        placeholder="admin"
+        clearButton
+        autocapitalize="none"
+        autocorrect="off"
+        spellcheck="false"
+        onInput={(event) => (username = (event.target as HTMLInputElement).value)}
+      />
+      <ListInput
+        label="Password"
+        type="password"
+        placeholder="••••••••"
+        onInput={(event) => (password = (event.target as HTMLInputElement).value)}
+        onkeyup={(event) => {
+          if (event.key === 'Enter') void submit()
+        }}
+      />
+    </List>
+
+    {#if auth.error}
+      <Block>
+        <div class="card card-outline color-red">
+          <div class="card-content card-content-padding">{auth.error}</div>
         </div>
-        <a class="btn btn-primary mt-4" href="/dashboard" use:link>Buka dashboard</a>
-      {:else}
-        <form class="mt-6 space-y-4" onsubmit={submit}>
-          <label class="form-control w-full">
-            <span class="label-text mb-1.5 font-medium">Username atau email</span>
-            <input
-              class="input input-bordered w-full"
-              name="username"
-              autocomplete="username"
-              bind:value={username}
-              required
-            />
-          </label>
+      </Block>
+    {/if}
 
-          <label class="form-control w-full">
-            <span class="label-text mb-1.5 font-medium">Password</span>
-            <div class="join w-full">
-              <input
-                class="input input-bordered join-item w-full"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autocomplete="current-password"
-                bind:value={password}
-                required
-              />
-              <button
-                class="btn btn-outline join-item"
-                type="button"
-                onclick={() => (showPassword = !showPassword)}
-              >
-                {showPassword ? 'Sembunyikan' : 'Lihat'}
-              </button>
-            </div>
-          </label>
+    <Block>
+      <Button
+        large
+        fill
+        raised
+        type="button"
+        preloader={auth.loading}
+        disabled={auth.loading}
+        onclick={submit}
+      >
+        Masuk
+      </Button>
+    </Block>
 
-          {#if auth.error}
-            <div class="alert alert-error text-sm">{auth.error}</div>
-          {/if}
-
-          <button class="btn btn-primary w-full" type="submit" disabled={auth.loading}>
-            {auth.loading ? 'Memproses...' : 'Masuk'}
-          </button>
-        </form>
-      {/if}
-
-      <div class="divider my-4 text-xs">atau</div>
-
-      <a class="btn btn-ghost btn-sm" href={PANEL_URL} target="_blank" rel="noreferrer">
-        Buka panel admin sayagi
-      </a>
-    </div>
-  </div>
-</div>
+    <BlockTitle>Atau</BlockTitle>
+    <List strong inset>
+      <Link class="item-link" href={PANEL_URL} external>
+        <div class="item-content">
+          <div class="item-inner">
+            <div class="item-title">Buka panel admin sayagi</div>
+          </div>
+        </div>
+      </Link>
+    </List>
+  {/if}
+</Page>

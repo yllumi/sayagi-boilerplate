@@ -8,8 +8,8 @@ Read [`AGENTS.md`](../../AGENTS.md) at the repository root and follow it as the 
 Critical constraints:
 
 - Backend: Webman 2 + `yllumi/sayagi`, PHP >= 8.2, MySQL only, `ext-redis` required.
-- Frontend: Svelte 5 runes + Vite + TypeScript + Tailwind CSS 4 + daisyUI.
-- URL dan peruntukan: `/panel` = administrasi, `/` + `/dashboard` = dashboard pengguna web (sayagi pages), `/api/*` = JSON API (JWT), `/spa/` = aplikasi mobile PWA (Svelte, hash routing).
+- Frontend: Svelte 5 runes + Vite + TypeScript + Framework7 9 (`framework7-svelte`), mobile-first PWA.
+- URL dan peruntukan: `/panel` = administrasi, `/` + `/dashboard` = dashboard pengguna web (sayagi pages), `/api/*` = JSON API (JWT), `/spa/#!/...` = aplikasi mobile PWA (Svelte + Framework7).
 - Jangan memindahkan fitur administrasi ke SPA, atau alur mobile-first ke `app/pages/`.
 - Do not edit `vendor/`, `public/panel_theme/`, `public/page_theme/`, `public/spa/`, `runtime/`, or commit `.env*` secrets.
 - Use `panelTable()` for sayagi tables and `ApiResponse` for JSON responses.

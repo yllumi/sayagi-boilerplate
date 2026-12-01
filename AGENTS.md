@@ -12,7 +12,7 @@ If a request conflicts with this file, ask the user before proceeding.
 - **Purpose:** reusable starter for new Webman applications with the sayagi admin panel and a Svelte SPA.
 - **Backend:** PHP >= 8.2, Webman 2.2, Workerman 5.
 - **Admin:** `yllumi/sayagi` 0.6.x (PHP + Bootstrap/Alpine, session auth).
-- **Frontend:** Svelte 5 + TypeScript + Vite 8 + Tailwind CSS 4 + daisyUI 5, hash routing via `svelte-spa-router` 5.
+- **Frontend:** Svelte 5 + TypeScript + Vite 8 + **Framework7 9** (`framework7-svelte`) for a mobile-first PWA, hash routing (`#!/`) via the Framework7 router.
 - **Database:** MySQL 8 / MariaDB only. Redis is required for the sayagi Redis browser and optional for cache/session.
 - **Ports (dev):** Webman `:8989`, Vite `:5473`.
 - **URLs:** public PHP pages `/`, admin `/panel`, JSON API `/api/*`, SPA `/spa/` (hash routes like `/spa/#/login`).
@@ -119,9 +119,9 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Keep locale `id` (`config/translation.php`) and timezone `Asia/Jakarta` (`config/app.php`).
 - MySQL/MariaDB only. Do not switch the migrations to SQLite.
 - Do not rename the SPA base from `/spa/`. `/app/*` is reserved by Webman for app-plugin assets.
-- Use Tailwind CSS 4 + daisyUI for the SPA. Do not add Bootstrap, Material UI, or another CSS framework to `frontend/`.
+- Use Framework7 as the SPA UI framework (mobile-first, native-style transitions). Do not add Tailwind, daisyUI, Bootstrap, Material UI, or another CSS framework to `frontend/`.
 - Use Svelte 5 runes (`$state`, `$derived`, `$effect`) in `.svelte.ts` modules and components. Do not add Svelte 4-era patterns to new code.
-- Keep `svelte-spa-router` v5 (hash routing). Do not replace it with a history-API router without updating server routing and docs.
+- Keep the Framework7 router (hash-style `#!/dashboard/`). Do not replace it with a history-API router without updating server routing and docs.
 - Keep the SPA installable as a PWA. `frontend/public/manifest.json` and `frontend/public/sw.js` are part of the deliverable; do not break their relative paths or the `/spa/` scope.
 - Do not precache `/api/*` in the service worker. Authenticated responses must stay out of the cache.
 - Keep the manifest extension `.json`; Workerman's MIME map has no `webmanifest` entry.
@@ -179,10 +179,11 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - `frontend/src/lib/auth.svelte.ts` owns auth state. Use `auth.login`, `auth.refresh`, `auth.restore`, `auth.logout`, `auth.can(privilege)`.
 - `frontend/src/lib/storage.ts` is the only module that touches `localStorage`.
 - `frontend/src/lib/pwa.ts` is the only module that registers the service worker (production only).
-- Navigate with `use:link` on anchors or `push`/`replace` from `svelte-spa-router`. Do not use `window.location` for internal navigation.
+- Navigate with Framework7 links (`Link`, `ListItem link`, `Button href`) or `f7router.navigate('/path/')`. Do not use `window.location` for in-app navigation.
+- External destinations (PHP pages such as `/dashboard` and `/panel`) must set `external` so the F7 router leaves them alone.
 - Protected pages must handle the unauthenticated state: redirect with `replace('/login')` and avoid rendering stale data.
 - Use TypeScript. Do not use `any` for API payloads; add types to `src/lib/types.ts`.
-- Use daisyUI components and Tailwind utility classes. Keep the existing light/dark behaviour (`data-theme` on `<html>`).
+- Use Framework7 components (`Page`, `Navbar`, `List`, `Card`, `Button`, `Fab`, ...). Keep `theme: 'auto'`; Framework7 follows `prefers-color-scheme` for dark mode.
 - Accessibility: label inputs, keep buttons `type="button"` unless submitting a form, and preserve keyboard navigation.
 - Tests: add Vitest coverage for pure logic (API wrapper, storage, helpers). Do not test framework internals.
 - Run `npm --prefix frontend run check`, `lint`, `format:check`, and `build` after frontend changes.
@@ -192,6 +193,15 @@ Svelte 5 notes:
 - Use `$state` for mutable component state, `$derived` for computed values, `$effect` sparingly.
 - Runes only work in `.svelte` and `.svelte.ts`/`.svelte.js` files.
 - Do not mix legacy `$:` reactive statements with runes in new code.
+
+Framework7 notes:
+
+- `src/main.ts` must call `Framework7.use(Framework7Svelte)` before mounting.
+- Every routed component is a `Page` with a `Navbar`; register it in `f7params.routes` in `src/App.svelte` with a trailing slash (`/products/`).
+- Navbar slots are snippets: `{#snippet left()}` / `{#snippet right()}`. `NavLeft`/`NavRight` are components, not slot children of `Navbar`.
+- Do not pass `url` to `<View main>`; it overrides the location hash and breaks deep links.
+- `ListInput` has no two-way binding: use `onInput={(e) => (value = e.target.value)}`.
+- Page transitions and pull-to-refresh come from Framework7: `<Page ptr onPtrRefresh={(done) => ...}>`.
 
 ---
 
@@ -244,20 +254,38 @@ Route::group('/api', function () {
 
 ### Add a Svelte page (mobile PWA)
 
-1. Create `frontend/src/routes/Products.svelte`.
+1. Create `frontend/src/routes/Products.svelte`:
+
+```svelte
+<script lang="ts">
+  import { Page, Navbar, Link, List, ListItem } from 'framework7-svelte'
+</script>
+
+<Page name="products">
+  <Navbar title="Produk">
+    {#snippet left()}
+      <Link panelOpen="left" iconF7="bars" />
+    {/snippet}
+  </Navbar>
+  <List inset strong>
+    <ListItem title="Contoh" />
+  </List>
+</Page>
+```
+
 2. Register it in `frontend/src/App.svelte`:
 
 ```ts
-const routes = {
-  '/': Home,
-  '/login': Login,
-  '/dashboard': Dashboard,
-  '/products': Products,
-  '*': NotFound,
-}
+const routes = [
+  { path: '/', component: HomePage },
+  { path: '/login/', component: LoginPage },
+  { path: '/dashboard/', component: DashboardPage },
+  { path: '/products/', component: ProductsPage },
+  { path: '(.*)', component: NotFoundPage },
+]
 ```
 
-3. Link with `<a href="/products" use:link>Produk</a>`.
+3. Link with `<ListItem link="/products/" title="Produk" />` or use `f7router.navigate('/products/')`.
 
 ### Add an app migration
 
@@ -295,6 +323,8 @@ Before declaring a task complete:
 - [ ] `npm --prefix frontend run lint` passes.
 - [ ] `npm --prefix frontend run format:check` passes.
 - [ ] `npm --prefix frontend run test` passes.
+- [ ] `/spa/#!/dashboard/` loads the dashboard page on a fresh page load (deep link).
+- [ ] Navigating between pages shows the Framework7 transition (no full reload).
 - [ ] `composer build` succeeds if frontend code changed.
 - [ ] `curl http://127.0.0.1:8989/api/health?deep=1` returns `status: ok` when testing manually.
 - [ ] Panel `/panel` loads without new JS errors (open DevTools console).
@@ -322,13 +352,16 @@ docker compose down -v
 4. **`sayagi:update` overwrites config.** It force-copies `config/plugin/yllumi/sayagi/*.php` and `config/plugin/panel/settings/*.yml`. Back up customizations first.
 5. **phpdotenv in Webman is mutable.** Values in `.env` override container environment variables. That is why Docker uses a separate `.env.docker` mounted at `/app/.env` instead of `environment:` overrides.
 6. **Redis requires the PHP `redis` extension** (`ext-redis`). Without it, `support\Redis` fails with `Class "Redis" not found`.
-7. **`svelte-spa-router` is hash-based.** Internal links need `use:link` or `href="#/..."`; history-API-style paths will hit Webman, not the SPA.
+7. **The Framework7 router is hash-based.** In-app URLs look like `/spa/#!/dashboard/`; a plain path such as `/spa/dashboard` is redirected by `config/route.php`.
 8. **Two auth systems.** Panel = session cookie; API = JWT. They share the same users table but not sessions. Do not try to read the panel session from the SPA.
 9. **JWT logout is stateless.** Do not claim tokens are revoked server-side unless you implement a denylist.
 10. **Redis New Key modal (sayagi 0.6.6)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
 11. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
 12. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
 13. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
+14. **Framework7 bundle size.** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
+15. **`Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
+16. **Do not add Tailwind/daisyUI back.** Framework7 ships its own reset and component CSS; mixing resets breaks the mobile layout.
 
 ---
 
@@ -343,7 +376,7 @@ A change is done when:
    - `ARCHITECTURE.md` for flows/decisions.
    - `AGENTS.md` for agent rules/recipes.
 4. No generated/vendor file or secret is added to the repo.
-5. The change is consistent with the existing patterns (envelope, presenter, token storage, daisyUI, Pint).
+5. The change is consistent with the existing patterns (envelope, presenter, token storage, Framework7, Pint).
 
 ---
 

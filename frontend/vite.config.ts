@@ -1,11 +1,10 @@
-import tailwindcss from '@tailwindcss/vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig(({ mode }) => ({
   // Production build is served by Webman at /spa/; the dev server stays at /.
   base: mode === 'production' ? '/spa/' : '/',
-  plugins: [svelte(), tailwindcss()],
+  plugins: [svelte()],
   server: {
     port: 5473,
     strictPort: true,

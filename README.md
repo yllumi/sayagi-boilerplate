@@ -16,7 +16,8 @@ Aturan singkat:
 
 - Fitur **administratif** (mengelola data orang lain) → panel `/panel`.
 - Fitur **pengguna versi web/desktop** (dashboard, profil, laporan) → halaman di `app/pages/`.
-- Fitur **pengguna versi mobile/offline** → SPA Svelte di `frontend/`, disajikan sebagai PWA.
+- Fitur **pengguna versi mobile/offline** → SPA Svelte + Framework7 di `frontend/`, disajikan sebagai PWA.
+- Halaman baru di SPA dibuat sebagai komponen `Page` Framework7 dan didaftarkan di `src/App.svelte`.
 
 Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first di `app/pages/`.
 
@@ -26,10 +27,11 @@ Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first d
 - `webman/console`, `webman/database`, dan `webman/redis` terpasang; **tanpa** `webman/validation` dan **tanpa** template engine.
 - Panel admin sayagi: user, role, privilege, dynamic entry, menu, settings, Redis browser, profil.
 - JSON API dengan login JWT yang memverifikasi password lewat `Phpass` milik sayagi (satu sumber user dengan panel).
-- SPA Svelte 5 + TypeScript + Vite + Tailwind CSS v4 + daisyUI, dengan hash router.
-- Contoh halaman Svelte: landing, login, dashboard (profil, privilege, JWT claims, health check DB/Redis).
+- Aplikasi mobile Svelte 5 + TypeScript + Vite + **Framework7 9** (`framework7-svelte`): page transition native-style, komponen mobile (navbar, list, card, FAB, pull-to-refresh), hash router `#!/`.
+- Contoh halaman Svelte: beranda, login, dashboard (profil, privilege, JWT claims, health check DB/Redis), 404 — memakai komponen Framework7.
 - Contoh halaman sayagi: beranda, dashboard pengguna (`/dashboard`, membaca session panel), 404.
-- PWA: manifest, service worker (network-first untuk navigasi, stale-while-revalidate untuk aset), ikon 192/512/maskable.
+- PWA: manifest, service worker (app shell + runtime cache terbatas, network-first untuk navigasi), ikon 192/512/maskable, theme-color light/dark.
+- Mobile-first: viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
 - PHPUnit, Vitest, Pint, ESLint, Prettier, `svelte-check`, GitHub Actions, dan Docker Compose.
 - `composer dev` menjalankan Webman + Vite sekaligus.
 
@@ -70,7 +72,7 @@ Dalam mode interaktif, langkah `npm install`, migrasi, dan pembuatan admin ditaw
 
 Setelah `composer dev`:
 
-- Aplikasi mobile (Vite): <http://localhost:5473/> (proxy `/api` ke Webman)
+- Aplikasi mobile (Vite + Framework7): <http://localhost:5473/> (proxy `/api` ke Webman)
 - Dashboard pengguna (sayagi): <http://localhost:8989/dashboard>
 - Panel admin: <http://localhost:8989/panel>
 - Build PWA: <http://localhost:8989/spa/>
@@ -120,7 +122,7 @@ Semua konfigurasi runtime ada di `.env`. Nilai penting:
 
 Judul situs, logo, dan identitas panel dapat diubah dari `/panel/setting` atau default-nya di `config/plugin/panel/settings/site.yml`.
 
-Frontend punya `.env` sendiri (`frontend/.env`, opsional):
+Frontend (Framework7) punya `.env` sendiri (`frontend/.env`, opsional):
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -208,10 +210,10 @@ app/
 config/
 ├── plugin/panel/          # menu.yml, privileges.yml, settings/
 ├── plugin/yllumi/sayagi/  # config hasil publish sayagi
-├── route.php              # /api/* dan /spa/*
+├── route.php              # /api/*, /spa/, dan redirect /spa/{path} → #!/
 └── migration.php          # Phinx untuk migrasi aplikasi
 database/migrations/       # migrasi aplikasi sendiri
-frontend/                  # Svelte 5 + Vite + TypeScript (PWA mobile)
+frontend/                  # Svelte 5 + Vite + TypeScript + Framework7 (PWA mobile)
 public/spa/                # hasil build SPA (gitignored)
 ```
 
@@ -290,6 +292,8 @@ docker compose exec app php webman sayagi:user:create \
 | Panel 500 | Cek koneksi MySQL dan jalankan migrasi sayagi. |
 | Aset `/panel_theme/...` 404 | Jalankan `composer install` agar plugin sayagi mem-publish tema. |
 | CORS gagal di dev | Pastikan `CORS_ALLOWED_ORIGINS` memuat origin Vite, atau gunakan proxy Vite (default). |
+| Deep link SPA membuka beranda | Gunakan format Framework7 `#!/dashboard/` (bukan `#/dashboard`), dan jangan set `url` pada `<View>` saat inisialisasi. |
+| Chunk JS besar (~1 MB) | Framework7 bundle memang besar (≈265 KB gzip). Jika perlu, code-split route dengan `asyncComponent`. |
 | `Class "Redis" not found` | Ekstensi PHP `redis` belum terpasang. Di Docker sudah termasuk; di host pasang `php-redis`. |
 | Docker memakai DB host, bukan service `mysql` | Pastikan memakai `.env.docker` (bukan `.env`) dan volume `./.env.docker:/app/.env`. |
 | Error Alpine di modal **New Key** Redis | Bug upstream sayagi 0.6.6; lihat [ARCHITECTURE.md](./ARCHITECTURE.md) bagian known issues. |
