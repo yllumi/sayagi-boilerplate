@@ -1,10 +1,16 @@
 /.env
 /.env.docker
+/.env.staging
+/.env.production
+/.env.local
 /webman
 /.phpunit.cache/
 /.phpunit.result.cache
 /build/
 /vendor/
+
+# Backup output
+/backups/
 
 # Webman runtime
 /runtime/*

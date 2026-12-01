@@ -1,22 +1,44 @@
 <?php
 
+use app\controller\Api\AuditLogController;
 use app\controller\Api\AuthController;
-use app\controller\Api\HealthController;
+use app\controller\Api\FeaturesController;
+use app\controller\Api\HealthController as ApiHealthController;
 use app\controller\Api\MeController;
+use app\controller\Api\OpenApiController;
+use app\controller\HealthController;
+use app\controller\StatusController;
 use app\middleware\ApiAuthMiddleware;
 use app\support\ApiResponse;
+use app\support\ErrorCode;
 use Webman\Route;
 
-Route::get('/api/health', [HealthController::class, 'index']);
+// Uptime/readiness probes and the public status page. These bypass maintenance.
+Route::get('/health', [HealthController::class, 'live']);
+Route::get('/health/ready', [HealthController::class, 'ready']);
+Route::get('/status', [StatusController::class, 'index']);
+
+Route::get('/api/health', [ApiHealthController::class, 'index']);
+Route::get('/api/features', [FeaturesController::class, 'index']);
+Route::get('/api/openapi.json', [OpenApiController::class, 'show']);
 Route::post('/api/auth/login', [AuthController::class, 'login']);
 
 Route::group('/api', function () {
     Route::get('/auth/me', [MeController::class, 'show']);
+    Route::post('/auth/refresh', [AuthController::class, 'refresh']);
     Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::post('/auth/logout-all', [AuthController::class, 'logoutAll']);
+    Route::get('/auth/sessions', [AuthController::class, 'sessions']);
+    Route::delete('/auth/sessions/{id}', [AuthController::class, 'revokeSession']);
+    Route::get('/audit-logs', [AuditLogController::class, 'index']);
 })->middleware([ApiAuthMiddleware::class]);
 
+Route::any('/api', function () {
+    return ApiResponse::fail(ErrorCode::ApiEndpointNotFound);
+});
+
 Route::any('/api/{path:.+}', function () {
-    return ApiResponse::error('Endpoint tidak ditemukan.', 404);
+    return ApiResponse::fail(ErrorCode::ApiEndpointNotFound);
 });
 
 Route::get('/spa', function () {

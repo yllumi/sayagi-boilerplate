@@ -1,0 +1,16 @@
+parameters:
+    level: 5
+    phpVersion: 80200
+    paths:
+        - app
+        - support
+        - config
+    excludePaths:
+        analyse:
+            - app/view
+            - app/pages/_layouts
+            - config/plugin
+    bootstrapFiles:
+        - phpstan-bootstrap.php
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false

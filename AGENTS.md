@@ -15,7 +15,7 @@ If a request conflicts with this file, ask the user before proceeding.
 - **Frontend:** Svelte 5 + TypeScript + Vite 8 + **Framework7 9** (`framework7-svelte`) for a mobile-first PWA, hash routing (`#!/`) via the Framework7 router.
 - **Database:** MySQL 8 / MariaDB only. Redis is required for the sayagi Redis browser and optional for cache/session.
 - **Ports (dev):** Webman `:8989`, Vite `:5473`.
-- **URLs:** public PHP pages `/`, admin `/panel`, JSON API `/api/*`, SPA `/spa/` (hash routes like `/spa/#/login`).
+- **URLs:** public PHP pages `/`, admin `/panel`, JSON API `/api/*`, SPA `/spa/` (hash routes like `/spa/#!/login/`), probes `/health` + `/health/ready`, status page `/status`.
 - **Package manager:** Composer (backend), npm (frontend). Node 22+.
 - **Canonical docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) (Indonesian), [README.md](./README.md) (Indonesian).
 
@@ -57,7 +57,14 @@ Place features accordingly:
 | Frontend tests | `composer test:js` |
 | Lint | `composer lint` |
 | Auto-fix | `composer fix` |
-| Type-check + Pint | `composer check` |
+| Pint + PHPStan + svelte-check | `composer check` |
+| PHPStan only | `composer stan` |
+| Regenerate error catalog | `composer errors:generate` |
+| Verify error catalog | `composer errors:check` |
+| Prune sessions/audit (retention) | `composer prune` |
+| Dependency audit | `composer security:audit` |
+| Maintenance mode | `php webman maintenance:on|off|status` |
+| Backup / restore drill | `scripts/backup.sh`, `scripts/verify-backup.sh` |
 | Create app migration | `php webman make:migration CreateXTable` |
 | List routes | `php webman route:list` |
 | Docker dev stack | `cp .env.docker.example .env.docker && docker compose up -d --build` |
@@ -69,21 +76,29 @@ Always run the smallest relevant verification after a change, then the full gate
 ## 3. Repository map
 
 ```text
-app/controller/Api/          JSON endpoints (Auth, Me, Health)
-app/exception/Handler.php    JSON errors for /api/*
-app/middleware/              CORS, JWT auth, asset 404 guard
+app/command/                 console commands: error:catalog, maintenance:*, app:prune
+app/controller/Api/          JSON endpoints (Auth, Me, Health, Features, Audit, OpenAPI)
+app/controller/              HealthController (/health, /health/ready), StatusController (/status)
+app/exception/Handler.php    JSON errors for /api/* + friendly HTML error page
+app/middleware/              Trace, CORS, Maintenance, JWT auth, asset 404 guard
 app/pages/                   web user pages: home, dashboard, notfound (sayagi PageRouter)
-app/service/JwtService.php   JWT issue/decode
-app/support/                 ApiResponse, RequestInput, UserPresenter
-config/                      Webman config; route.php owns /api and /spa
+app/service/                 JwtService, TokenService, AuditLogger, RateLimiter
+app/support/                 ErrorCode, ApiResponse, Validator, TraceContext, AppLog, Authorization, Encrypter
+app/view/                    standalone error/status templates (no DB)
+config/                      Webman config; route.php owns /health, /status, /api and /spa
+config/features.php          feature flags
+config/ops.php               support contacts, maintenance, error webhook, retention
+config/security.php          login limits, superadmin role
 config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
 config/plugin/yllumi/sayagi/ published sayagi config (user-editable, overwritten by sayagi:update)
-database/migrations/         app-level Phinx migrations
+database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
+docs/                        ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
 frontend/src/                Svelte app (lib + routes) for the mobile PWA
 frontend/public/             PWA manifest, service worker, icons
 frontend/tests/              Vitest
 public/spa/                  generated SPA build (gitignored)
 public/panel_theme|page_theme/ generated sayagi assets (gitignored)
+scripts/                     backup.sh, restore.sh, verify-backup.sh, healthcheck.sh
 support/                     Env, Setup, Dev, Request, bootstrap
 tests/                       PHPUnit unit + feature
 ```
@@ -95,6 +110,9 @@ Where to put things:
 - New web user page → `app/pages/{slug}/PageController.php` + `template.php` + layout in `app/pages/_layouts/index.php`.
 - New admin feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`.
 - New table → `php webman make:migration` (writes to `database/migrations/`) + `composer migrate:app`.
+- New user-facing error → `app/support/ErrorCode.php` + `php webman error:catalog`.
+- New sensitive action → `AuditLogger::record()` in `app/service/AuditLogger.php`.
+- New operational doc/runbook → `docs/` (see `docs/OPERATIONS.md` and `docs/DATA_MIGRATION.md`).
 - New panel menu/privilege → `config/plugin/panel/menu.yml` / `privileges.yml`.
 - Sayagi view override → `app/view/overrides/yllumi/sayagi/<same-path>.php`.
 
@@ -128,10 +146,15 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 
 ### API rules
 
-- Every JSON response goes through `app\support\ApiResponse` (`success` / `error`). Do not return ad-hoc arrays.
+- Every JSON response goes through `app\support\ApiResponse`. Success uses `success()`; errors must use `fail(ErrorCode::...)` so `code`, HTTP status, log level, and docs stay in sync. Never write a user-facing error message by hand.
+- Every user-facing error needs a case in `app/support/ErrorCode.php`. Run `php webman error:catalog` after adding one and commit the generated docs/TS.
+- Do not expose internal messages, stack traces, SQL, or query parameters to clients. `APP_DEBUG=false` must only show `SBZ-SYS-001` + `trace_id`; details go to the log.
+- `BusinessException` messages are logged but not returned. For a user-safe business message, pass it explicitly to `ApiResponse::fail()` and add/choose the appropriate `ErrorCode`.
 - Protected endpoints must be inside the `/api` route group with `ApiAuthMiddleware`, or explicitly use the middleware.
 - Never expose `password`, `token`, `otp`, `session_id`, `cdn_token`, or raw DB rows containing them. Use `UserPresenter` or an explicit whitelist.
-- Validate input explicitly. Return `422` for validation errors, `401` for auth, `403` for inactive/forbidden, `404` for missing resources, `503` for unavailable dependencies.
+- Validate input on the server with `app\support\Validator`. Return `422` for validation errors, `401` for auth, `403` for inactive/forbidden, `404` for missing resources, `429` for rate limits, `503` for unavailable dependencies.
+- Privileged endpoints must call `Authorization::requirePrivilege($request->user, 'feature.action')`; superadmin is the documented `SUPER_ROLE_ID` role and must be audited.
+- Protect brute-forceable endpoints with `RateLimiter` (see login) and return `Retry-After`.
 - Login failures must be generic (`Username/email atau password salah.`) to avoid user enumeration.
 - Keep JWT claims stable: `sub`, `name`, `username`, `email`, `role_id`. Do not put secrets or privileges in the token.
 - Do not weaken `JwtService` secret validation (minimum 32 characters).
@@ -141,6 +164,7 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 
 - Always use `panelTable('users'|'user_profile'|'roles'|'role_privileges')` for sayagi tables. Never hardcode `mein_*`.
 - Sayagi migrations: `php webman migrate -a`. App migrations: `composer migrate:app`.
+- Keep `audit_logs` and `jwt_sessions` migrations reversible; they are app tables created by `composer migrate:app`.
 - Migrations must be reversible where practical (`up()` + `down()`).
 - Do not edit an already-applied migration in production. Add a new one.
 - Prefer parameterized query-builder calls (`Db::table(...)->where(...)`) over raw SQL. If raw SQL is needed, bind values.
@@ -150,6 +174,10 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Never commit secrets, tokens, passwords, or `.env` contents.
 - Keep `APP_DEBUG=false` examples for production in docs; do not hardcode production credentials.
 - Do not disable CSRF/session protections in the sayagi panel.
+- Do not bypass `RateLimiter` on login or remove the generic login failure message.
+- Do not store tokens, passwords, or raw request bodies in `audit_logs` metadata.
+- Sensitive actions (login, logout, permission/data changes, deletions) must call `AuditLogger::record()`.
+- Encrypt PII at rest with `app\support\Encrypter`; use `blindIndex()` for lookups.
 - Do not add permissive CORS or `X-Frame-Options` removal.
 - If you add file uploads, validate MIME and size, re-encode images, and store under `public/uploads/`.
 - Do not run `php webman sayagi:update` automatically; it overwrites sayagi config and settings.
@@ -159,33 +187,38 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 ## 5. Backend conventions
 
 - Controllers in `app/controller/Api/` are `final class`, no suffix beyond `Controller`.
-- Read input with `RequestInput::all($request)` (handles form + JSON).
+- Read input with `RequestInput::all($request)` (handles form + JSON) and validate with `Validator::check()`.
 - Use `support\Db` for queries; `support\Request` gives `$request->user` and `$request->jwt` after `ApiAuthMiddleware`.
 - Put reusable logic in `app/service/` or `app/support/`, not in route closures.
-- Keep controllers thin: validate → authorize → query → return `ApiResponse`.
+- Keep controllers thin: validate → rate limit → authorize → query → audit → return `ApiResponse`.
 - Route definitions live in `config/route.php`. Explicit routes win over sayagi's `Route::fallback`.
-- The API error handler is `app\exception\Handler`; it returns JSON only for `/api/*`.
+- The API error handler is `app\exception\Handler`; it returns JSON for `/api/*` and a friendly HTML page (with `SBZ-*` + trace id) otherwise.
+- Middleware order matters: `TraceMiddleware` → `CorsMiddleware` → `MaintenanceMiddleware` → `AssetNotFoundMiddleware`.
 - `AssetNotFoundMiddleware` must stay registered. It prevents the sayagi fallback from returning an HTML page with status 200 for missing `.js`/`.css` files.
 - `CorsMiddleware` must stay registered before the asset guard. It only acts on `/api/*`.
+- Log with `AppLog::event($level, 'event.name', $context)`; never log secrets or raw bodies. `trace_id` is injected automatically.
 - Use `support\Env` in config files; it reads values loaded by phpdotenv.
-- Code style: `php vendor/bin/pint`. Do not reformat vendor-published files unnecessarily.
+- Code style: `php vendor/bin/pint`; static analysis: `php vendor/bin/phpstan analyse` (level 5). Do not reformat vendor-published files unnecessarily.
 
 ---
 
 ## 6. Frontend conventions
 
 - `frontend/src/App.svelte` owns the route map and shell navigation.
-- `frontend/src/lib/api.ts` is the only HTTP client. Use `api.get/post/put/delete`; do not call `fetch` directly in routes.
-- `frontend/src/lib/auth.svelte.ts` owns auth state. Use `auth.login`, `auth.refresh`, `auth.restore`, `auth.logout`, `auth.can(privilege)`.
+- `frontend/src/lib/api.ts` is the only HTTP client. Use `api.get/post/put/patch/delete`; do not call `fetch` directly in routes. `ApiError` exposes `status`, `code`, `traceId`, and field `errors`.
+- `frontend/src/lib/auth.svelte.ts` owns auth state. Use `auth.login`, `auth.refresh`, `auth.refreshSession`, `auth.restore`, `auth.logout`, `auth.can(privilege)`; `auth.lastError` is an `ErrorDisplay`.
+- `frontend/src/lib/errors.ts` is the only place that maps error codes to user-facing text. Use `describeError(error)` in UI.
+- `frontend/src/lib/error-catalog.generated.ts` is generated by `php webman error:catalog`; never edit it manually.
 - `frontend/src/lib/storage.ts` is the only module that touches `localStorage`.
 - `frontend/src/lib/pwa.ts` is the only module that registers the service worker (production only).
+- `frontend/src/lib/components/StateBlock.svelte` is the shared loading/empty/error view. Use it so every module shows the error code and trace id consistently.
 - Navigate with Framework7 links (`Link`, `ListItem link`, `Button href`) or `f7router.navigate('/path/')`. Do not use `window.location` for in-app navigation.
 - External destinations (PHP pages such as `/dashboard` and `/panel`) must set `external` so the F7 router leaves them alone.
-- Protected pages must handle the unauthenticated state: redirect with `replace('/login')` and avoid rendering stale data.
+- Protected pages must handle the unauthenticated state: redirect to `/login/` and avoid rendering stale data.
 - Use TypeScript. Do not use `any` for API payloads; add types to `src/lib/types.ts`.
 - Use Framework7 components (`Page`, `Navbar`, `List`, `Card`, `Button`, `Fab`, ...). Keep `theme: 'auto'`; Framework7 follows `prefers-color-scheme` for dark mode.
 - Accessibility: label inputs, keep buttons `type="button"` unless submitting a form, and preserve keyboard navigation.
-- Tests: add Vitest coverage for pure logic (API wrapper, storage, helpers). Do not test framework internals.
+- Tests: add Vitest coverage for pure logic (API wrapper, errors, storage, helpers). Do not test framework internals.
 - Run `npm --prefix frontend run check`, `lint`, `format:check`, and `build` after frontend changes.
 
 Svelte 5 notes:
@@ -193,6 +226,7 @@ Svelte 5 notes:
 - Use `$state` for mutable component state, `$derived` for computed values, `$effect` sparingly.
 - Runes only work in `.svelte` and `.svelte.ts`/`.svelte.js` files.
 - Do not mix legacy `$:` reactive statements with runes in new code.
+- Framework7 `ListInput` is one-way: use `onInput` handlers instead of `bind:value`; navbar slots use `{#snippet left()}` / `{#snippet right()}`.
 
 Framework7 notes:
 
@@ -214,6 +248,8 @@ Framework7 notes:
 namespace app\controller\Api;
 
 use app\support\ApiResponse;
+use app\support\ErrorCode;
+use app\support\Authorization;
 use support\Db;
 use support\Request;
 
@@ -221,7 +257,19 @@ final class ProductController
 {
     public function index(Request $request)
     {
-        return ApiResponse::success(Db::table('products')->get());
+        $denied = Authorization::requirePrivilege($request->user, 'product.read');
+
+        if ($denied !== null) {
+            return $denied;
+        }
+
+        try {
+            $products = Db::table('products')->get();
+        } catch (\Throwable) {
+            return ApiResponse::fail(ErrorCode::DatabaseUnavailable);
+        }
+
+        return ApiResponse::success($products);
     }
 }
 ```
@@ -299,7 +347,7 @@ composer migrate:app
 
 1. Add `product.read` / `product.write` to `config/plugin/panel/privileges.yml`.
 2. Use `#[RequirePrivilege('product.read')]` on a sayagi panel controller.
-3. For API endpoints, check `rolePrivileges($roleId)` and `is_super` logic explicitly.
+3. For API endpoints, call `Authorization::requirePrivilege($request->user, 'product.read')`; superadmin (`SUPER_ROLE_ID`) is allowed implicitly and must be audited.
 
 ### Add a web user page (sayagi page)
 
@@ -318,7 +366,10 @@ Copy the vendor view to `app/view/overrides/yllumi/sayagi/<same path>.php`. Saya
 Before declaring a task complete:
 
 - [ ] `php vendor/bin/pint --test` passes.
+- [ ] `php vendor/bin/phpstan analyse --no-progress --memory-limit=1G` passes.
 - [ ] `php vendor/bin/phpunit` passes (feature tests may skip if no server is running; start one if you changed API behaviour).
+- [ ] `php webman error:catalog --check` passes (run `error:catalog` first when adding/changing codes).
+- [ ] `composer migrate:app` applies new app migrations locally (audit_logs, jwt_sessions).
 - [ ] `npm --prefix frontend run check` passes.
 - [ ] `npm --prefix frontend run lint` passes.
 - [ ] `npm --prefix frontend run format:check` passes.
@@ -326,11 +377,13 @@ Before declaring a task complete:
 - [ ] `/spa/#!/dashboard/` loads the dashboard page on a fresh page load (deep link).
 - [ ] Navigating between pages shows the Framework7 transition (no full reload).
 - [ ] `composer build` succeeds if frontend code changed.
-- [ ] `curl http://127.0.0.1:8989/api/health?deep=1` returns `status: ok` when testing manually.
+- [ ] `curl http://127.0.0.1:8989/health/ready` returns `status: ok` (or a documented degraded reason).
+- [ ] `curl http://127.0.0.1:8989/api/health?deep=1` returns a health payload.
+- [ ] `curl -i http://127.0.0.1:8989/api/auth/me` returns `401`, `SBZ-AUTH-004`, and `X-Request-Id`.
 - [ ] Panel `/panel` loads without new JS errors (open DevTools console).
 - [ ] `/dashboard` renders logged-out and logged-in states correctly.
 - [ ] `/spa/` loads, registers the service worker in a production build, and `manifest.json` is served as JSON.
-- [ ] No secret or generated file was added to git.
+- [ ] No secret or vendor file was added to git. Generated error catalog **is** committed (intentional).
 
 For Docker changes, also run:
 
@@ -356,6 +409,12 @@ docker compose down -v
 8. **Two auth systems.** Panel = session cookie; API = JWT. They share the same users table but not sessions. Do not try to read the panel session from the SPA.
 9. **JWT logout is stateless.** Do not claim tokens are revoked server-side unless you implement a denylist.
 10. **Redis New Key modal (sayagi 0.6.6)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
+11. **Error catalog is generated.** Do not edit `docs/ERROR_CODES.md` or `frontend/src/lib/error-catalog.generated.ts`; change `app/support/ErrorCode.php` and run `php webman error:catalog`.
+12. **Two maintenance switches.** `MAINTENANCE_MODE=true` (env) and `runtime/maintenance.json` (`maintenance:on`). `maintenance:off` only removes the file.
+13. **`jwt_sessions` and `audit_logs` need `composer migrate:app`.** Without them the app still works (fail-open) but revocation/audit is inactive.
+14. **`trace_id` is static per worker process.** Fine for standard Workerman; move to `support\Context` if coroutines/parallel requests are introduced.
+15. **JSON logs by default.** `runtime/logs/webman-*.log` is JSON lines; set `LOG_JSON=false` for local readability.
+16. **Rate limiting fails open.** If the cache backend is down, login attempts are allowed and a warning is logged; monitor `rate_limiter.cache_failed`.
 11. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
 12. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
 13. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
@@ -387,6 +446,12 @@ A change is done when:
 | `README.md` | Setup, commands, API, deployment, troubleshooting | Indonesian |
 | `ARCHITECTURE.md` | Feature allocation (§1.1), flows, decisions, extension recipes, known issues | Indonesian |
 | `AGENTS.md` | AI agent rules, conventions, verification | English |
+| `CHANGELOG.md` | Release notes | Indonesian |
+| `docs/ERROR_CODES.md` | Generated error catalog (source of truth: `ErrorCode.php`) | Indonesian |
+| `docs/OPERATIONS.md` | Environments, logging, backup/restore, incidents, maintenance | Indonesian |
+| `docs/DATA_MIGRATION.md` | Data migration playbook + versioning policy | Indonesian |
+| `docs/modules/` | Per-module user guides and troubleshooting | Indonesian |
+| `docs/openapi.json` | API contract (served at `/api/openapi.json`) | English |
 | `CLAUDE.md` | Claude Code pointer to AGENTS.md | English |
 | `.github/copilot-instructions.md` | GitHub Copilot pointer | English |
 | `.cursor/rules/project.mdc` | Cursor rule pointer | English |

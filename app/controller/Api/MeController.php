@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace app\controller\Api;
 
 use app\support\ApiResponse;
+use app\support\Authorization;
+use app\support\ErrorCode;
 use app\support\UserPresenter;
 use support\Db;
 use support\Request;
@@ -14,15 +18,14 @@ final class MeController
         $user = $request->user;
 
         if (!$user) {
-            return ApiResponse::error('Tidak terautentikasi.', 401);
+            return ApiResponse::fail(ErrorCode::AuthTokenInvalid);
         }
 
         $role = null;
-        $privileges = [];
+        $privileges = Authorization::privileges($user);
 
         if ($user->role_id !== null) {
             $role = Db::table(panelTable('roles'))->where('id', $user->role_id)->first();
-            $privileges = rolePrivileges((int) $user->role_id);
         }
 
         return ApiResponse::success([
@@ -32,7 +35,7 @@ final class MeController
                 'name' => $role->role_name,
                 'slug' => $role->role_slug,
             ] : null,
-            'is_super' => (int) $user->role_id === 1,
+            'is_super' => Authorization::isSuper($user),
             'privileges' => $privileges,
             'claims' => $request->jwt,
         ]);

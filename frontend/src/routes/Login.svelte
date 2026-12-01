@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Block, BlockTitle, Button, List, ListInput, Link, Navbar, Page } from 'framework7-svelte'
+  import StateBlock from '../lib/components/StateBlock.svelte'
   import { auth } from '../lib/auth.svelte'
   import { PANEL_URL } from '../lib/config'
 
@@ -7,17 +8,34 @@
 
   let username = $state('')
   let password = $state('')
+  let fieldErrors = $state<Record<string, string[]>>({})
 
   async function submit() {
-    if (username.trim() === '' || password === '') {
-      auth.error = 'Username/email dan password wajib diisi.'
+    auth.lastError = null
+    const errors: Record<string, string[]> = {}
+
+    if (username.trim() === '') {
+      errors.username = ['Username/email wajib diisi.']
+    }
+
+    if (password === '') {
+      errors.password = ['Password wajib diisi.']
+    }
+
+    fieldErrors = errors
+
+    if (Object.keys(errors).length > 0) {
       return
     }
 
     if (await auth.login(username.trim(), password)) {
       password = ''
       f7router?.navigate('/dashboard/', { replaceState: true })
+
+      return
     }
+
+    fieldErrors = auth.lastFieldErrors
   }
 </script>
 
@@ -50,6 +68,9 @@
         spellcheck="false"
         onInput={(event) => (username = (event.target as HTMLInputElement).value)}
       />
+      {#if fieldErrors.username}
+        <p class="sayagi-field-error">{fieldErrors.username.join(' ')}</p>
+      {/if}
       <ListInput
         label="Password"
         type="password"
@@ -59,14 +80,13 @@
           if (event.key === 'Enter') void submit()
         }}
       />
+      {#if fieldErrors.password}
+        <p class="sayagi-field-error">{fieldErrors.password.join(' ')}</p>
+      {/if}
     </List>
 
-    {#if auth.error}
-      <Block>
-        <div class="card card-outline color-red">
-          <div class="card-content card-content-padding">{auth.error}</div>
-        </div>
-      </Block>
+    {#if auth.lastError}
+      <StateBlock state="error" error={auth.lastError} actionLabel="Coba lagi" onAction={submit} />
     {/if}
 
     <Block>

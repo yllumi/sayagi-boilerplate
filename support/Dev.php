@@ -72,7 +72,7 @@ final class Dev
             pcntl_signal(SIGTERM, $stop);
         }
 
-        while ($processes !== []) {
+        while (true) {
             $read = [];
 
             foreach ($processes as $data) {

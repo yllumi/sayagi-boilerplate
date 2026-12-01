@@ -2,3 +2,4 @@ node_modules
 coverage
 ../public/spa
 package-lock.json
+src/lib/error-catalog.generated.ts

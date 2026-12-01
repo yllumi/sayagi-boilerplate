@@ -5,7 +5,9 @@ import ts from 'typescript-eslint'
 import svelteConfig from './svelte.config.js'
 
 export default ts.config(
-  { ignores: ['node_modules/', 'coverage/', '../public/spa/'] },
+  {
+    ignores: ['node_modules/', 'coverage/', '../public/spa/', 'src/lib/error-catalog.generated.ts'],
+  },
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs.recommended,

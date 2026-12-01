@@ -17,6 +17,7 @@ php -r "require 'vendor/autoload.php'; support\\Setup::postCreate(null);"
 
 if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
     php webman migrate -a
+    php vendor/bin/phinx migrate --configuration=config/migration.php
     php webman db:seed SayagiInitSeeder sayagi
 fi
 

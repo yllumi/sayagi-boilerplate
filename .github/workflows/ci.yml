@@ -66,6 +66,8 @@ jobs:
         run: |
           php webman migrate -a
           php webman db:seed SayagiInitSeeder sayagi
+          composer migrate:app
+          php webman error:catalog --check
           php webman sayagi:user:create "CI Admin" ci-admin ci@example.com "CiPassword123!" --role=1 --status=active
 
       - name: Start Webman
@@ -89,6 +91,9 @@ jobs:
 
       - name: Check PHP style
         run: php vendor/bin/pint --test
+
+      - name: PHP static analysis
+        run: php vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
   frontend:
     name: Frontend (Svelte)

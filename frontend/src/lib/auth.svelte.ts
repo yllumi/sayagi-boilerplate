@@ -1,4 +1,5 @@
 import { api, ApiError } from './api'
+import { describeError, type ErrorDisplay } from './errors'
 import { clearToken, getToken, setToken } from './storage'
 import type { AuthPayload, MePayload, Role, User } from './types'
 
@@ -12,14 +13,20 @@ class AuthStore {
   loading = $state(false)
   restoring = $state(false)
   error = $state<string | null>(null)
+  lastError = $state<ErrorDisplay | null>(null)
 
   get isAuthenticated(): boolean {
     return this.token !== null
   }
 
+  get lastFieldErrors(): Record<string, string[]> {
+    return this.lastError?.fieldErrors ?? {}
+  }
+
   async login(username: string, password: string): Promise<boolean> {
     this.loading = true
     this.error = null
+    this.lastError = null
 
     try {
       const payload = await api.post<AuthPayload>('/auth/login', { username, password })
@@ -31,7 +38,8 @@ class AuthStore {
 
       return true
     } catch (error) {
-      this.error = error instanceof Error ? error.message : 'Login gagal.'
+      this.lastError = describeError(error)
+      this.error = this.lastError.message
       return false
     } finally {
       this.loading = false
@@ -57,7 +65,8 @@ class AuthStore {
       if (error instanceof ApiError && error.status === 401) {
         this.clear()
       } else {
-        this.error = error instanceof Error ? error.message : 'Gagal memuat profil.'
+        this.lastError = describeError(error)
+        this.error = this.lastError.message
       }
     } finally {
       this.restoring = false
@@ -67,6 +76,36 @@ class AuthStore {
   async restore(): Promise<void> {
     if (this.token !== null) {
       await this.refresh()
+    }
+  }
+
+  /**
+   * Rotates the current token (POST /auth/refresh). The previous token is
+   * revoked server-side, so every client should call this instead of waiting
+   * for the token to expire mid-action.
+   */
+  async refreshSession(): Promise<boolean> {
+    if (this.token === null) {
+      return false
+    }
+
+    try {
+      const payload = await api.post<AuthPayload>('/auth/refresh')
+
+      this.token = payload.token
+      setToken(payload.token)
+      this.user = payload.user
+
+      return true
+    } catch (error) {
+      this.lastError = describeError(error)
+      this.error = this.lastError.message
+
+      if (error instanceof ApiError && error.status === 401) {
+        this.clear()
+      }
+
+      return false
     }
   }
 
@@ -88,6 +127,7 @@ class AuthStore {
     this.isSuper = false
     this.claims = {}
     this.error = null
+    this.lastError = null
     clearToken()
   }
 

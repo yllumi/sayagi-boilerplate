@@ -47,6 +47,48 @@ final class HttpSmokeTest extends TestCase
 
         self::assertTrue($payload['success']);
         self::assertSame('ok', $payload['data']['status']);
+        self::assertNotEmpty($response->getHeaderLine('X-Request-Id'));
+    }
+
+    public function testLivenessAndReadinessProbes(): void
+    {
+        $live = $this->client->get('/health');
+
+        self::assertSame(200, $live->getStatusCode());
+        self::assertSame('ok', json_decode((string) $live->getBody(), true)['data']['status']);
+
+        $ready = $this->client->get('/health/ready');
+        $payload = json_decode((string) $ready->getBody(), true);
+
+        self::assertContains($ready->getStatusCode(), [200, 503]);
+        self::assertArrayHasKey('checks', $payload['data']);
+        self::assertArrayHasKey('database', $payload['data']['checks']);
+        self::assertNotSame('', $ready->getHeaderLine('X-Request-Id'));
+    }
+
+    public function testStatusPageRendersDependencyHealth(): void
+    {
+        $response = $this->client->get('/status');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('text/html', (string) $response->getHeaderLine('Content-Type'));
+
+        $html = (string) $response->getBody();
+
+        self::assertStringContainsString('Status layanan', $html);
+        self::assertStringContainsString('Database', $html);
+    }
+
+    public function testFeatureFlagsEndpointIsPublic(): void
+    {
+        $response = $this->client->get('/api/features');
+
+        self::assertSame(200, $response->getStatusCode());
+
+        $payload = json_decode((string) $response->getBody(), true);
+
+        self::assertTrue($payload['success']);
+        self::assertArrayHasKey('audit_log', $payload['data']);
     }
 
     public function testProtectedEndpointRejectsMissingToken(): void
@@ -58,6 +100,35 @@ final class HttpSmokeTest extends TestCase
         $payload = json_decode((string) $response->getBody(), true);
 
         self::assertFalse($payload['success']);
+        self::assertSame('SBZ-AUTH-004', $payload['code']);
+        self::assertNotEmpty($payload['trace_id']);
+        self::assertSame($payload['trace_id'], $response->getHeaderLine('X-Request-Id'));
+    }
+
+    public function testUnknownApiEndpointReturnsCodedError(): void
+    {
+        $response = $this->client->get('/api/tidak-ada');
+
+        self::assertSame(404, $response->getStatusCode());
+
+        $payload = json_decode((string) $response->getBody(), true);
+
+        self::assertFalse($payload['success']);
+        self::assertSame('SBZ-API-001', $payload['code']);
+        self::assertArrayHasKey('trace_id', $payload);
+    }
+
+    public function testLoginValidationReturnsFieldErrorsAndCode(): void
+    {
+        $response = $this->client->post('/api/auth/login', ['json' => ['username' => '']]);
+
+        self::assertSame(422, $response->getStatusCode());
+
+        $payload = json_decode((string) $response->getBody(), true);
+
+        self::assertFalse($payload['success']);
+        self::assertSame('SBZ-VALIDATION-001', $payload['code']);
+        self::assertArrayHasKey('password', $payload['errors']);
     }
 
     public function testLoginAndMeFlow(): void

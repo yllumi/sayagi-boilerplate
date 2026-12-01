@@ -1,0 +1,60 @@
+# Changelog
+
+Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
+[Semantic Versioning](https://semver.org/lang/id/).
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- Katalog kode error terpusat (`app/support/ErrorCode.php`) dengan kode
+  `SBZ-<DOMAIN>-<NNN>`, pesan pengguna, penyebab, langkah troubleshooting, dan
+  level log. Artefak dihasilkan otomatis: `docs/ERROR_CODES.md` dan
+  `frontend/src/lib/error-catalog.generated.ts`.
+- Command `error:catalog` (`--check` untuk CI) dan halaman error mandiri yang
+  menampilkan kode error + `trace_id`.
+- Structured JSON logging dengan `trace_id` per request (`TraceMiddleware`,
+  `TraceProcessor`), header `X-Request-Id`, serta `OPS_ERROR_WEBHOOK` opsional
+  untuk error tracking terpusat.
+- Endpoint `GET /health` (liveness), `GET /health/ready` (readiness DB/Redis/
+  storage/disk), dan halaman publik `GET /status`.
+- Audit log (`audit_logs`) untuk login, logout, rotasi sesi, pencabutan
+  perangkat, dan pembacaan audit; endpoint `GET /api/audit-logs`.
+- Sesi JWT per perangkat (`jwt_sessions`): rotasi token
+  (`POST /api/auth/refresh`), daftar sesi, cabut perangkat, dan logout global
+  (`POST /api/auth/logout-all`).
+- Rate limiting login per akun+IP dan per IP dengan lockout sementara
+  (`SBZ-AUTH-007`).
+- Validator server-side (`app/support/Validator.php`) dan pesan validasi per
+  field pada respons `422`.
+- Helper otorisasi API (`app/support/Authorization.php`) berbasis privilege
+  sayagi dengan superadmin terdokumentasi (`SUPER_ROLE_ID`).
+- Feature flags (`config/features.php`, `GET /api/features`).
+- Encrypter AES-256-GCM untuk data sensitif (`app/support/Encrypter.php`).
+- Mode pemeliharaan (`maintenance:on|off|status`) dan bypass health/status.
+- Command retensi `app:prune` untuk sesi kedaluwarsa dan audit lama.
+- Skrip backup/restore/uji-restore (`scripts/`), runbook operasional, panduan
+  migrasi data, panduan modul autentikasi, dan kontrak OpenAPI
+  (`docs/openapi.json`, `GET /api/openapi.json`).
+- State UI loading/empty/error yang konsisten di SPA (`StateBlock.svelte`),
+  lengkap dengan kode error dan trace id.
+
+### Changed
+
+- Semua error API kini memakai `ApiResponse::fail(ErrorCode)` dan menyertakan
+  `code` + `trace_id`. `ApiResponse::error()` dihapus.
+- Log default berformat JSON (`LOG_JSON=true`); set `false` untuk log baris.
+- `ApiAuthMiddleware` memeriksa pencabutan sesi dan mengembalikan kode error
+  yang spesifik.
+- `.env.example` dan `.env.docker.example` memuat variabel observability,
+  operasional, feature flag, dan keamanan baru. Ditambah `.env.staging.example`.
+- Versi aplikasi dinaikkan ke `0.2.0`.
+
+### Security
+
+- Login memakai perbandingan timing yang seragam untuk akun yang tidak ada.
+- Token dapat dicabut (logout, rotasi, logout global, cabut perangkat).
+- Audit trail untuk aksi sensitif; superadmin didokumentasikan dan diaudit.
+- Pemindaian dependency terjadwal (`composer audit`, `npm audit`) di CI.

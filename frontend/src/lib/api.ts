@@ -2,20 +2,48 @@ import { getToken } from './storage'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api').replace(/\/+$/, '')
 
+export type FieldErrors = Record<string, string[]>
+
+export interface ApiErrorOptions {
+  code?: string | null
+  traceId?: string | null
+  errors?: FieldErrors
+}
+
 export class ApiError extends Error {
   status: number
-  errors?: unknown
+  code: string | null
+  traceId: string | null
+  errors?: FieldErrors
 
-  constructor(message: string, status: number, errors?: unknown) {
+  constructor(message: string, status: number, options: ApiErrorOptions = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
-    this.errors = errors
+    this.code = options.code ?? null
+    this.traceId = options.traceId ?? null
+    this.errors = options.errors
   }
 }
 
 type RequestOptions = Omit<RequestInit, 'body'> & {
   body?: unknown
+}
+
+function fieldErrors(value: unknown): FieldErrors | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+
+  const result: FieldErrors = {}
+
+  for (const [field, messages] of Object.entries(value as Record<string, unknown>)) {
+    if (Array.isArray(messages)) {
+      result[field] = messages.map((message) => String(message))
+    }
+  }
+
+  return Object.keys(result).length > 0 ? result : undefined
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -60,7 +88,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         ? payload.message
         : `Permintaan gagal (HTTP ${response.status}).`,
       response.status,
-      payload?.errors,
+      {
+        code: typeof payload?.code === 'string' ? payload.code : null,
+        traceId:
+          typeof payload?.trace_id === 'string'
+            ? payload.trace_id
+            : response.headers.get('X-Request-Id'),
+        errors: fieldErrors(payload?.errors),
+      },
     )
   }
 
@@ -74,6 +109,8 @@ export const api = {
     request<T>(path, { ...options, method: 'POST', body }),
   put: <T>(path: string, body?: unknown, options?: RequestOptions) =>
     request<T>(path, { ...options, method: 'PUT', body }),
+  patch: <T>(path: string, body?: unknown, options?: RequestOptions) =>
+    request<T>(path, { ...options, method: 'PATCH', body }),
   delete: <T>(path: string, options?: RequestOptions) =>
     request<T>(path, { ...options, method: 'DELETE' }),
 }

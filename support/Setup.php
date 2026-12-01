@@ -62,9 +62,15 @@ final class Setup
                 self::write($io, '<error>Launcher `webman` belum ada. Jalankan `composer install` lalu ulangi.</error>');
             } else {
                 $migrate = self::runCommand([PHP_BINARY, 'webman', 'migrate', '-a'], $root, $io);
+                $appMigrate = self::runCommand([
+                    PHP_BINARY,
+                    'vendor/bin/phinx',
+                    'migrate',
+                    '--configuration=config/migration.php',
+                ], $root, $io);
                 $seed = self::runCommand([PHP_BINARY, 'webman', 'db:seed', 'SayagiInitSeeder', 'sayagi'], $root, $io);
 
-                if ($migrate === 0 && $seed === 0) {
+                if ($migrate === 0 && $appMigrate === 0 && $seed === 0) {
                     self::maybeCreateAdmin($root, $io, true);
                 } else {
                     self::write($io, '<comment>Migrasi/seeder gagal; admin tidak dibuat.</comment>');

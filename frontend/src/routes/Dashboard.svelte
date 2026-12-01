@@ -12,16 +12,21 @@
     Navbar,
     Page,
   } from 'framework7-svelte'
+  import StateBlock from '../lib/components/StateBlock.svelte'
   import { api } from '../lib/api'
   import { auth } from '../lib/auth.svelte'
   import { PANEL_URL, WEB_URL } from '../lib/config'
+  import { describeError, type ErrorDisplay } from '../lib/errors'
+  import type { FeatureFlags } from '../lib/features'
   import type { HealthPayload } from '../lib/types'
 
   let { f7router }: { f7router?: { navigate: (url: string, options?: object) => void } } = $props()
 
   let health = $state<HealthPayload | null>(null)
-  let healthError = $state<string | null>(null)
+  let healthError = $state<ErrorDisplay | null>(null)
   let checking = $state(false)
+  let features = $state<FeatureFlags | null>(null)
+  let featuresError = $state<ErrorDisplay | null>(null)
 
   async function loadHealth() {
     checking = true
@@ -30,14 +35,26 @@
     try {
       health = await api.get<HealthPayload>('/health?deep=1')
     } catch (error) {
-      healthError = error instanceof Error ? error.message : 'Health check gagal.'
+      health = null
+      healthError = describeError(error)
     } finally {
       checking = false
     }
   }
 
+  async function loadFeatures() {
+    featuresError = null
+
+    try {
+      features = await api.get<FeatureFlags>('/features')
+    } catch (error) {
+      features = null
+      featuresError = describeError(error)
+    }
+  }
+
   function onPtrRefresh(done: () => void) {
-    loadHealth().finally(done)
+    Promise.all([loadHealth(), loadFeatures()]).finally(done)
   }
 
   function logout() {
@@ -56,7 +73,7 @@
         await auth.refresh()
       }
       if (auth.isAuthenticated) {
-        await loadHealth()
+        await Promise.all([loadHealth(), loadFeatures()])
       }
     })()
   })
@@ -76,14 +93,15 @@
 
   {#if !auth.user}
     {#if auth.restoring}
-      <Block>
-        <div class="preloader"></div>
-      </Block>
+      <StateBlock state="loading" title="Memuat profil" />
     {:else}
-      <Block>
-        <p>Anda belum masuk. Silakan masuk untuk membuka dashboard.</p>
-        <Button large fill raised href="/login/">Masuk</Button>
-      </Block>
+      <StateBlock
+        state="empty"
+        title="Belum masuk"
+        message="Silakan masuk untuk membuka dashboard."
+        actionLabel="Masuk"
+        onAction={() => f7router?.navigate('/login/', { replaceState: true })}
+      />
     {/if}
   {:else}
     <Card>
@@ -112,8 +130,12 @@
     </List>
 
     <BlockTitle>Health check</BlockTitle>
-    <List strong inset dividers>
-      {#if health}
+    {#if healthError}
+      <StateBlock state="error" error={healthError} actionLabel="Coba lagi" onAction={loadHealth} />
+    {:else if checking && !health}
+      <StateBlock state="loading" title="Memeriksa dependensi" />
+    {:else if health}
+      <List strong inset dividers>
         {#each Object.entries(health.checks) as [name, value] (name)}
           <ListItem title={name} after={value}>
             {#snippet media()}
@@ -122,19 +144,41 @@
           </ListItem>
         {/each}
         <ListItem title="PHP" after={health.php} />
-      {:else if checking}
-        <ListItem title="Memeriksa..." />
-      {:else}
-        <ListItem
-          title="Belum ada data"
-          subtitle={healthError ?? 'Tarikan ke bawah untuk memuat ulang.'}
-        />
-      {/if}
-    </List>
+      </List>
+      <Block>
+        <Button tonal small onclick={loadHealth} disabled={checking}>Refresh health</Button>
+      </Block>
+    {:else}
+      <StateBlock
+        state="empty"
+        title="Belum ada data"
+        message="Tarikan ke bawah untuk memuat ulang."
+        actionLabel="Periksa sekarang"
+        onAction={loadHealth}
+      />
+    {/if}
 
-    <Block>
-      <Button tonal small onclick={loadHealth} disabled={checking}>Refresh health</Button>
-    </Block>
+    <BlockTitle>Fitur aktif</BlockTitle>
+    {#if featuresError}
+      <StateBlock
+        state="error"
+        error={featuresError}
+        actionLabel="Coba lagi"
+        onAction={loadFeatures}
+      />
+    {:else if features}
+      <List strong inset dividers>
+        {#each Object.entries(features) as [name, enabled] (name)}
+          <ListItem title={name} after={enabled ? 'aktif' : 'nonaktif'}>
+            {#snippet media()}
+              <span class="sayagi-status-dot {enabled ? '' : 'is-error'}"></span>
+            {/snippet}
+          </ListItem>
+        {/each}
+      </List>
+    {:else}
+      <StateBlock state="loading" title="Memuat fitur" />
+    {/if}
 
     <BlockTitle>Privileges</BlockTitle>
     <Block>

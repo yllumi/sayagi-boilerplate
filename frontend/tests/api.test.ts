@@ -65,6 +65,34 @@ describe('api client', () => {
     })
   })
 
+  it('exposes the error code, trace id, and field errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          {
+            success: false,
+            code: 'SBZ-VALIDATION-001',
+            message: 'Data yang dikirim belum valid.',
+            trace_id: 'sbz-abc123',
+            errors: { username: ['Username wajib diisi.'] },
+          },
+          422,
+        ),
+      ),
+    )
+
+    try {
+      await api.post('/auth/login', {})
+      expect.unreachable('request should fail')
+    } catch (error) {
+      expect(error).toBeInstanceOf(ApiError)
+      expect((error as ApiError).code).toBe('SBZ-VALIDATION-001')
+      expect((error as ApiError).traceId).toBe('sbz-abc123')
+      expect((error as ApiError).errors).toEqual({ username: ['Username wajib diisi.'] })
+    }
+  })
+
   it('sends the bearer token when one is stored', async () => {
     vi.stubGlobal('localStorage', fakeLocalStorage({ 'sayagi.token': 'test-token' }))
 

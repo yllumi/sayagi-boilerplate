@@ -106,35 +106,63 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 ```text
 .
 ├── app/
-│   ├── controller/Api/          # endpoint JSON (Auth, Me, Health)
-│   ├── exception/Handler.php    # error JSON untuk path /api/*
+│   ├── command/                 # error:catalog, maintenance:*, app:prune
+│   ├── controller/
+│   │   ├── HealthController.php # /health, /health/ready
+│   │   ├── StatusController.php # /status
+│   │   └── Api/                 # Auth, Me, Health, Features, Audit, OpenAPI
+│   ├── exception/Handler.php    # JSON untuk /api/* + halaman error ramah
 │   ├── middleware/
-│   │   ├── ApiAuthMiddleware.php    # verifikasi Bearer JWT
+│   │   ├── TraceMiddleware.php       # trace_id + log request
+│   │   ├── MaintenanceMiddleware.php # blokir saat maintenance
+│   │   ├── ApiAuthMiddleware.php     # Bearer + sesi
 │   │   ├── AssetNotFoundMiddleware.php # 404 untuk file statis yang hilang
-│   │   ├── CorsMiddleware.php       # header CORS hanya untuk /api/*
-│   │   └── StaticFile.php           # middleware statis bawaan webman
+│   │   ├── CorsMiddleware.php        # header CORS hanya untuk /api/*
+│   │   └── StaticFile.php            # middleware statis bawaan webman
 │   ├── pages/                   # halaman web (dashboard pengguna)
 │   │   ├── BaseController.php
 │   │   ├── _layouts/index.php
 │   │   ├── home/
-│   │   ├── dashboard/           # dashboard pengguna, membaca session panel
+│   │   ├── dashboard/           # membaca session panel
 │   │   └── notfound/
 │   ├── process/                 # process HTTP + file monitor
-│   ├── service/JwtService.php   # issue/decode JWT HS256
-│   └── support/
-│       ├── ApiResponse.php      # envelope {success,message,data}
-│       ├── RequestInput.php     # form + JSON body
-│       └── UserPresenter.php    # whitelist field user
+│   ├── service/
+│   │   ├── JwtService.php       # issue/decode JWT HS256
+│   │   ├── TokenService.php     # sesi perangkat, rotasi, revoke
+│   │   ├── AuditLogger.php      # audit_logs
+│   │   └── RateLimiter.php      # batas login/API via cache
+│   ├── support/
+│   │   ├── ApiResponse.php      # envelope + fail(ErrorCode)
+│   │   ├── ErrorCode.php        # SATU sumber kode error SBZ-*
+│   │   ├── ErrorCatalog.php     # generator docs + TS
+│   │   ├── Validator.php        # validasi server-side
+│   │   ├── TraceContext.php     # trace_id per request
+│   │   ├── AppLog.php           # log terstruktur
+│   │   ├── Authorization.php    # privilege + superadmin
+│   │   ├── ErrorPage.php        # halaman error mandiri
+│   │   ├── ErrorTracker.php     # webhook exception
+│   │   ├── HealthChecks.php     # probe dependensi
+│   │   ├── Maintenance.php      # flag maintenance
+│   │   ├── Feature.php          # feature flag
+│   │   ├── Encrypter.php        # AES-256-GCM
+│   │   ├── RequestInput.php     # form + JSON body
+│   │   ├── UserPresenter.php    # whitelist field user
+│   │   └── Log/TraceProcessor.php # metadata Monolog
+│   └── view/                    # template error & status (tanpa DB)
 ├── config/
-│   ├── app.php                  # nama, URL, timezone Asia/Jakarta
+│   ├── app.php                  # nama, URL, timezone Asia/Jakarta, versi
 │   ├── cache.php                # file/redis/array
 │   ├── database.php             # koneksi MySQL utama
-│   ├── exception.php            # handler JSON untuk API
-│   ├── middleware.php           # CORS + asset guard global
+│   ├── exception.php            # handler error
+│   ├── features.php             # feature flag
+│   ├── log.php                  # JSON log + TraceProcessor
+│   ├── middleware.php           # Trace, CORS, Maintenance, asset guard
 │   ├── migration.php            # Phinx untuk migrasi aplikasi
+│   ├── ops.php                  # support, maintenance, webhook, retensi
 │   ├── process.php              # listen :8989, worker count
 │   ├── redis.php                # koneksi redis default + cache
-│   ├── route.php                # /api/*, /spa/*
+│   ├── route.php                # /health, /status, /api/*, /spa/*
+│   ├── security.php             # batas login + superadmin role
 │   ├── session.php              # file/redis, cookie settings
 │   ├── translation.php          # locale id
 │   ├── view.php                 # handler Raw (wajib untuk sayagi)
@@ -142,18 +170,20 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │       ├── panel/               # menu.yml, privileges.yml, settings/
 │       └── yllumi/sayagi/       # config hasil publish sayagi
 ├── database/
-│   ├── migrations/              # migrasi aplikasi (Phinx)
+│   ├── migrations/              # audit_logs, jwt_sessions (Phinx)
 │   └── seeds/
+├── docs/                        # ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules, openapi
 ├── frontend/
-│   ├── public/
-│   │   ├── manifest.json        # PWA manifest (disalin ke public/spa/)
-│   │   ├── sw.js                # service worker (scope /spa/)
-│   │   └── icons/               # 192, 512, maskable, apple-touch
+│   ├── public/                  # manifest.json, sw.js, ikon
 │   ├── src/
 │   │   ├── App.svelte           # shell + routes map (mobile-first)
 │   │   ├── lib/
-│   │   │   ├── api.ts           # fetch wrapper + ApiError
-│   │   │   ├── auth.svelte.ts   # runes store (token, user, privileges)
+│   │   │   ├── api.ts           # fetch wrapper + ApiError (code, traceId, errors)
+│   │   │   ├── auth.svelte.ts   # runes store (token, user, privileges, lastError)
+│   │   │   ├── errors.ts        # describeError + katalog error
+│   │   │   ├── error-catalog.generated.ts # DIGENERATE dari ErrorCode.php
+│   │   │   ├── features.ts      # helper feature flag
+│   │   │   ├── components/StateBlock.svelte # loading/empty/error
 │   │   │   ├── pwa.ts           # registrasi service worker (production)
 │   │   │   ├── storage.ts       # localStorage token
 │   │   │   ├── config.ts
@@ -164,10 +194,11 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   └── package.json
 ├── public/
 │   ├── spa/                     # hasil `composer build` (gitignored)
-│   ├── panel_theme/             # publish sayagi (5 MB, gitignored)
-│   ├── page_theme/              # publish sayagi (4.4 MB, gitignored)
+│   ├── panel_theme/             # publish sayagi (gitignored)
+│   ├── page_theme/              # publish sayagi (gitignored)
 │   └── uploads/                 # avatar & upload user (gitignored)
 ├── runtime/                     # log, session, cache (gitignored)
+├── scripts/                     # backup.sh, restore.sh, verify-backup.sh
 ├── support/
 │   ├── Dev.php                  # runner `composer dev`
 │   ├── Env.php                  # typed getenv
@@ -175,10 +206,13 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   ├── Request.php              # properti user/jwt bertipe
 │   └── bootstrap.php            # bootstrap framework
 ├── tests/
-│   ├── Unit/JwtServiceTest.php
-│   └── Feature/ApiSmokeTest.php
+│   ├── Unit/                    # JWT, Validator, Encrypter, TraceContext, ErrorCode
+│   └── Feature/HttpSmokeTest.php
+├── .github/workflows/           # ci.yml + security-audit.yml
+├── CHANGELOG.md
 ├── docker/                      # Dockerfile + entrypoint
 ├── docker-compose.yml
+├── phpstan.neon
 ├── phpunit.xml
 ├── pint.json
 └── composer.json
@@ -209,20 +243,34 @@ folder baru di `app/pages/` (bukan di SPA).
 
 ### 5.3 JSON API (`/api/*`)
 
-1. `config/route.php` mendaftarkan route eksplisit dan group `/api` dengan `ApiAuthMiddleware`.
-2. `CorsMiddleware` (global) menambahkan header CORS hanya untuk path `api`/`api/*`; preflight `OPTIONS` dijawab `204`.
-3. Endpoint login memverifikasi user + Phpass, lalu menerbitkan JWT.
-4. Endpoint terproteksi memakai `Authorization: Bearer <token>`.
-5. `ApiAuthMiddleware` men-decode JWT, memuat ulang user dari DB, memastikan `status = active`, lalu mengisi `$request->user` dan `$request->jwt`.
-6. `app\exception\Handler` mengubah exception di path `/api/*` menjadi JSON, bukan halaman HTML.
-7. Path `/api/*` yang tidak dikenal dijawab JSON 404.
+1. `TraceMiddleware` (global, terluar) membuat/meneruskan `trace_id`; `CorsMiddleware` menambahkan header CORS untuk `api`/`api/*`; preflight `OPTIONS` dijawab `204`.
+2. `MaintenanceMiddleware` mengembalikan `503` (`SBZ-OPS-001`) untuk semua path kecuali health/status/IP allowlist.
+3. `config/route.php` mendaftarkan route eksplisit dan group `/api` dengan `ApiAuthMiddleware`.
+4. Endpoint login memvalidasi input (`Validator`), mengecek rate limit, memverifikasi user + Phpass, menerbitkan JWT, dan mencatat `jwt_sessions` + `audit_logs`.
+5. Endpoint terproteksi mengirim `Authorization: Bearer <token>`.
+6. `ApiAuthMiddleware` men-decode JWT, memeriksa `jwt_sessions` (revoked/expired), memuat ulang user dari DB, memastikan `status = active`, lalu mengisi `$request->user` dan `$request->jwt`.
+7. `app\exception\Handler` mengubah exception di `/api/*` menjadi JSON dengan `code` + `trace_id`; detail teknis hanya masuk log.
+8. Path `/api/*` yang tidak dikenal dijawab JSON 404 (`SBZ-API-001`).
 
-Envelope:
+Envelope sukses:
 
 ```json
 { "success": true, "message": "OK", "data": { } }
-{ "success": false, "message": "Pesan error", "errors": { } }
 ```
+
+Envelope error (semua lewat `ApiResponse::fail(ErrorCode)`):
+
+```json
+{
+  "success": false,
+  "code": "SBZ-AUTH-001",
+  "message": "Username/email atau password salah.",
+  "trace_id": "sbz-0123456789abcdef01234567",
+  "errors": { "field": ["Pesan validasi."] }
+}
+```
+
+Header `X-Request-Id` selalu sama dengan `trace_id`.
 
 ### 5.4 Aplikasi mobile / PWA (`/spa/`)
 
@@ -237,6 +285,25 @@ Envelope:
 8. Service worker memakai scope `/spa/`: navigasi network-first dengan fallback app shell,
    aset same-origin stale-while-revalidate, dan tidak pernah menyimpan respons `/api/*`.
 
+### 5.5 Observability dan penanganan error
+
+1. `TraceMiddleware` membuat `trace_id` (`sbz-` + 24 hex) atau memakai header `X-Request-Id` yang valid.
+2. `TraceContext` menyimpan id untuk request tersebut; `TraceProcessor` Monolog menempelkannya ke `extra.trace_id` di setiap baris log.
+3. Log default berformat **JSON** (`config/log.php`, `LOG_JSON=true`); satu baris per request berisi method/path/status/duration/ip/user_id.
+4. Semua error API memakai `ApiResponse::fail(ErrorCode)` sehingga respons memuat `code`, `message`, `trace_id`, dan `X-Request-Id`. Kode error juga otomatis dicatat ke log dengan level sesuai katalog.
+5. `app\exception\Handler` menangani exception yang tidak tertangkap: API mendapat `SBZ-SYS-001` (detail hanya di log), halaman non-API mendapat halaman error ramah dengan kode + trace id (kecuali `APP_DEBUG=true`).
+6. Exception dikirim ke `OPS_ERROR_WEBHOOK` bila dikonfigurasi (`ErrorTracker`), untuk collector seperti Loki/Grafana/Alertmanager.
+7. `app/support/ErrorCode.php` adalah **satu-satunya** sumber pesan error. `php webman error:catalog` menghasilkan `docs/ERROR_CODES.md` dan `frontend/src/lib/error-catalog.generated.ts`; CI memeriksa sinkronisasinya.
+
+### 5.6 Health, status, dan maintenance
+
+1. `GET /health` (liveness) hanya memastikan proses merespons.
+2. `GET /health/ready` memeriksa DB, Redis, storage, dan kapasitas disk; `200` bila semua `ok`, `503` + `degraded` bila ada yang gagal.
+3. `GET /api/health?deep=1` mempertahankan bentuk respons lama untuk klien API/SPA.
+4. `GET /status` merender halaman HTML mandiri (tanpa DB) berisi status komponen, kontak support, dan tautan kebijakan.
+5. `MaintenanceMiddleware` memblokir semua path saat `MAINTENANCE_MODE=true` atau `runtime/maintenance.json` ada, kecuali `/health`, `/health/ready`, `/status`, dan `MAINTENANCE_ALLOW_IPS`.
+6. `php webman maintenance:on|off|status` mengelola flag berkas; `php webman app:prune` membersihkan sesi/audit lama.
+
 ## 6. Autentikasi dan otorisasi
 
 ### 6.1 Dua mekanisme, satu sumber user
@@ -244,9 +311,12 @@ Envelope:
 | Konteks | Mekanisme | Cookie/token | Dipakai oleh |
 |---|---|---|---|
 | Panel `/panel` | Session + Phpass | `PHPSID` (HttpOnly, SameSite=Lax) | UI sayagi (PHP) |
-| API `/api` | JWT HS256 + Phpass | `Authorization: Bearer` | SPA Svelte |
+| API `/api` | JWT HS256 + Phpass + `jwt_sessions` | `Authorization: Bearer` | SPA Svelte |
 
-Keduanya membaca tabel yang sama (`panelTable('users')`). Logout panel menghapus session; logout API bersifat **stateless** — klien menghapus token. Tidak ada denylist token di v1.
+Keduanya membaca tabel yang sama (`panelTable('users')`). Logout panel menghapus session.
+Logout API mencabut baris `jwt_sessions` untuk `jti` aktif; token tetap stateless, tetapi
+token yang sudah dicabut ditolak `ApiAuthMiddleware`. Token yang tidak punya baris sesi
+(mis. diterbitkan sebelum migrasi) tetap valid agar rollout tidak memutus semua pengguna.
 
 ### 6.2 JWT
 
@@ -271,12 +341,16 @@ Payload yang diterbitkan `JwtService::issue()`:
 - Secret: `JWT_SECRET`, fallback `APP_KEY`; minimal 32 karakter; digenerate `composer setup`.
 - TTL: `JWT_TTL` (default 3600 detik).
 - `ApiAuthMiddleware` selalu memuat ulang user dari DB; perubahan status/role langsung berlaku tanpa menunggu token kedaluwarsa.
+- `POST /api/auth/refresh` merotasi token: `jti` lama dicabut (`revoked_reason = rotated`), token baru dicatat.
+- `GET /api/auth/sessions` menampilkan maksimal 50 sesi terakhir; `DELETE /api/auth/sessions/{id}` mencabut satu perangkat; `POST /api/auth/logout-all` mencabut semua sesi pengguna.
+- Rate limit login: 5 percobaan/15 menit per akun+IP dan 30/15 menit per IP (`config/security.php`), dibalas `429` + `Retry-After`.
 
 ### 6.3 Privilege
 
 - `GET /api/auth/me` mengembalikan `privileges` dari `rolePrivileges($roleId)` (format `{feature: [action, ...]}`) dan `is_super`.
-- Role `1` (Super) melewati semua pengecekan; SPA mengecek `auth.isSuper` lebih dulu, lalu `auth.can('feature.action')`.
-- Untuk endpoint API baru yang butuh privilege, tambahkan pengecekan di controller/middleware; `isAllow()` milik sayagi berbasis session sehingga tidak dipakai di API.
+- Role superadmin (`SUPER_ROLE_ID`, default `1`) melewati semua pengecekan; SPA mengecek `auth.isSuper` lebih dulu, lalu `auth.can('feature.action')`.
+- Superadmin adalah konsep **terdokumentasi dan diaudit**: tidak ada akun backdoor tersembunyi; semua aksinya tercatat di `audit_logs`.
+- Untuk endpoint API baru yang butuh privilege, gunakan `Authorization::requirePrivilege($request->user, 'modul.aksi')`. `isAllow()` milik sayagi berbasis session sehingga tidak dipakai di API.
 
 ## 7. Data dan migrasi
 
@@ -298,6 +372,11 @@ Payload yang diterbitkan `JwtService::issue()`:
   ```
 
 - `config/migration.php` adalah konfigurasi Phinx untuk aplikasi. `php webman migrate` hanya menangani sayagi + `plugin/*`, bukan `database/migrations/`.
+- Tabel aplikasi dari starter ini:
+  - `audit_logs` — jejak aksi sensitif (login/logout/sesi/baca audit), metadata JSON, `trace_id`.
+  - `jwt_sessions` — sesi per perangkat (jti unik, IP, user agent, expiry, revoked_at).
+- Retensi: `php webman app:prune` menghapus sesi kedaluwarsa (`JWT_SESSION_RETENTION_DAYS`) dan audit lama (`AUDIT_RETENTION_DAYS`).
+- Backup/restore: `scripts/backup.sh`, `scripts/restore.sh`, `scripts/verify-backup.sh`; kebijakan lengkap di [docs/OPERATIONS.md](./docs/OPERATIONS.md).
 - Cache default `file` (`CACHE_STORE=file`) agar panel tetap berfungsi tanpa Redis. Ubah ke `redis` untuk produksi multi-node.
 - Session default `file`; ubah `SESSION_DRIVER=redis` untuk deployment multi-node.
 
@@ -314,7 +393,15 @@ Kelompok variabel:
 - **Redis**: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` (butuh ekstensi PHP `redis`).
 - **Cache/session**: `CACHE_STORE`, `SESSION_DRIVER`, `SESSION_NAME`, `SESSION_SECURE`, `SESSION_DOMAIN`.
 - **Sayagi**: `APP_ENABLE_REGISTRATION`.
+- **Observability**: `LOG_JSON`, `LOG_LEVEL`, `LOG_MAX_FILES`, `OPS_ERROR_WEBHOOK`, `OPS_ERROR_WEBHOOK_ENVIRONMENTS`.
+- **Operasional**: `SUPPORT_EMAIL`, `SUPPORT_URL`, `STATUS_URL`, `TERMS_URL`, `PRIVACY_URL`, `MAINTENANCE_MODE`, `MAINTENANCE_ALLOW_IPS`, `HEALTH_DISK_THRESHOLD`.
+- **Feature flag**: `FEATURE_REGISTRATION`, `FEATURE_AUDIT_LOG`, `FEATURE_STATUS_PAGE`, `FEATURE_API_DOCS`.
+- **Keamanan**: `SUPER_ROLE_ID`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_DECAY_SECONDS`, `LOGIN_IP_MAX_ATTEMPTS`.
+- **Retensi**: `AUDIT_RETENTION_DAYS`, `JWT_SESSION_RETENTION_DAYS`.
 - **Setup admin**: `ADMIN_NAME`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+
+Environment staging memakai `.env.staging.example`. Pemisahan local/staging/production
+dan prosedur rotasi secret ada di [docs/OPERATIONS.md](./docs/OPERATIONS.md).
 
 Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_PROXY_TARGET` untuk target proxy Vite.
 
@@ -451,14 +538,17 @@ Untuk performa, aset statis (`/spa/`, `/panel_theme/`, `/page_theme/`, `/uploads
 
 | Gate | Perintah | Cakupan |
 |---|---|---|
-| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService` (issue/decode/secret) |
-| PHP smoke | `php vendor/bin/phpunit --testsuite Feature` | `/api/health`, 401, login + `/api/auth/me`, `/dashboard`, 404, PWA assets (butuh server) |
-| JS unit | `npm --prefix frontend run test` | `api.ts`, `storage.ts`, `pwa.ts` |
+| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService`, `Validator`, `Encrypter`, `TraceContext`, katalog `ErrorCode` |
+| PHP smoke | `php vendor/bin/phpunit --testsuite Feature` | `/api/health`, `/health`, `/health/ready`, `/status`, kode error 401/404/422, login + `/api/auth/me`, `/dashboard`, PWA assets (butuh server) |
+| JS unit | `npm --prefix frontend run test` | `api.ts`, `errors.ts`, `storage.ts`, `pwa.ts`, `features.ts` |
 | Tipe | `npm --prefix frontend run check` | `svelte-check` |
+| Static analysis | `composer stan` | PHPStan level 5 (`app`, `support`, `config`) |
 | Lint | `composer lint` | Pint + ESLint |
 | Format | `npm --prefix frontend run format:check` | Prettier |
+| Katalog error | `composer errors:check` | `docs/ERROR_CODES.md` + TS generated sinkron |
 | Build | `composer build` | Vite production build |
-| CI | `.github/workflows/ci.yml` | dua job: backend + frontend |
+| Keamanan dependency | `.github/workflows/security-audit.yml` | `composer audit` + `npm audit` mingguan |
+| CI | `.github/workflows/ci.yml` | dua job: backend (termasuk PHPStan + katalog) dan frontend |
 
 Feature test otomatis skip jika `http://127.0.0.1:8989` tidak dapat dihubungi, dan test PWA skip bila `public/spa/` belum dibuild. Di CI, server dijalankan lebih dulu dan kredensial admin diberikan lewat `TEST_ADMIN_*`.
 
@@ -595,6 +685,70 @@ app/view/overrides/yllumi/sayagi/<path-yang-sama>.php
 
 Helper `cell()`/`render()` milik sayagi akan memprioritaskan folder override ini.
 
+### 13.8 Menambah kode error baru
+
+1. Tambahkan case di `app/support/ErrorCode.php` dengan format `SBZ-<DOMAIN>-<NNN>`.
+2. Isi `httpStatus()`, `title()`, `message()`, `cause()`, `troubleshooting()`, dan `logLevel()`.
+3. Jalankan `php webman error:catalog` (menulis docs + TS) dan commit hasilnya.
+4. Gunakan `ApiResponse::fail(ErrorCode::CaseBaru)` — jangan menulis pesan error manual.
+5. Jalankan `composer errors:check` dan `composer stan`.
+
+### 13.9 Endpoint dengan rate limit, validasi, audit, dan privilege
+
+```php
+public function store(Request $request)
+{
+    $denied = Authorization::requirePrivilege($request->user, 'product.write');
+    if ($denied !== null) {
+        return $denied;
+    }
+
+    $limit = RateLimiter::check('product-write:' . $request->user->id, 60, 60);
+    if (!$limit['allowed']) {
+        return ApiResponse::fail(ErrorCode::RateLimited)
+            ->withHeader('Retry-After', (string) $limit['retry_after']);
+    }
+
+    $result = Validator::check(RequestInput::all($request), [
+        'name' => 'required|string|max:255',
+    ], ['name' => 'Nama produk']);
+
+    if ($result['errors'] !== []) {
+        return ApiResponse::fail(ErrorCode::ValidationFailed, null, $result['errors']);
+    }
+
+    // ... simpan data
+
+    AuditLogger::record('product.created', [
+        'actor_id' => $request->user->id,
+        'request' => $request,
+        'subject_type' => 'product',
+        'subject_id' => $id,
+    ]);
+
+    return ApiResponse::success($data, 'Produk dibuat.', 201);
+}
+```
+
+### 13.10 Menyimpan data PII terenkripsi
+
+```php
+use app\support\Encrypter;
+
+// tulis
+Db::table('customers')->insert([
+    'nik_encrypted' => Encrypter::encrypt($nik),
+    'nik_index' => Encrypter::blindIndex($nik), // untuk pencarian exact
+]);
+
+// baca
+$nik = Encrypter::decrypt($row->nik_encrypted);
+```
+
+- Jangan mengenkripsi kolom yang butuh `LIKE`/range query; simpan blind index terpisah.
+- Rotasi `APP_KEY` harus diikuti dekripsi + enkripsi ulang seluruh data.
+- Jangan pernah menaruh ciphertext di log atau respons API.
+
 ## 14. Keputusan arsitektur (ringkas)
 
 | Keputusan | Alasan | Konsekuensi |
@@ -605,7 +759,9 @@ Helper `cell()`/`render()` milik sayagi akan memprioritaskan folder override ini
 | Tiga permukaan dengan peran tegas | Menghindari duplikasi dan UI yang tidak konsisten | Perlu disiplin menempatkan fitur (lihat §1.1 dan §13.0) |
 | Framework7 router + hash `#!/` | Tidak perlu rewrite server; transisi halaman native-style | URL berisi `#!/`; SEO terbatas |
 | Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
-| JWT + Phpass | Satu sumber user dengan panel; tidak perlu cookie lintas-origin | Logout stateless, belum ada revokasi |
+| JWT + Phpass + `jwt_sessions` | Satu sumber user dengan panel; token bisa dicabut per perangkat | Setiap request terautentikasi membaca tabel sesi (murah, terindeks `jti`) |
+| Kode error terpusat + katalog digenerate | Pesan konsisten, support bisa menelusuri `SBZ-*`, frontend/backend tidak drift | Wajib menjalankan `error:catalog` setiap menambah kode |
+| Log JSON + `trace_id` | Korelasi lintas layer dan siap dikirim ke collector | Log mentah kurang ramah dibaca manusia (`LOG_JSON=false` untuk lokal) |
 | `CACHE_STORE=file` default | Panel tetap jalan tanpa Redis | Cache tidak dibagi antar node |
 | `app/pages` sengaja minimal | Cukup untuk beranda + dashboard pengguna; menambah halaman itu mudah | Halaman web kaya harus ditambah manual |
 | Halaman statis Svelte dilayani Webman | Satu origin di produksi, CORS tidak wajib | Build harus dijalankan sebelum deploy |
@@ -618,7 +774,7 @@ Helper `cell()`/`render()` milik sayagi akan memprioritaskan folder override ini
 3. **`sayagi:update` menimpa config.** Perintah itu menyalin ulang `config/plugin/yllumi/sayagi/*.php` dan `config/plugin/panel/settings/*.yml`. Commit/backup dulu.
 4. **Redis New Key modal (sayagi 0.6.6).** Ada ekspresi Alpine dengan escaping salah di `src/app/view/redis/index.php` yang memunculkan error `Invalid or unexpected token`. Bisa diperbaiki dengan override di `app/view/overrides/yllumi/sayagi/redis/index.php` bila diperlukan.
 5. **`initTheme.js` shim.** File kosong disediakan untuk menghilangkan 404/HTML-as-JS dari layout admin sayagi 0.6.6.
-6. **JWT belum bisa direvoke.** Logout hanya menghapus token di klien. Untuk produksi berisiko tinggi, tambahkan refresh token/denylist di Redis.
+6. **Revokasi JWT berbasis tabel.** Token dicabut lewat `jwt_sessions` (logout, rotasi, logout global, cabut perangkat). Token lama yang tidak punya baris sesi tetap valid; hapus/rotasi `JWT_SECRET` untuk membatalkan semuanya.
 7. **Tidak ada SSR untuk SPA.** Halaman web yang SEO-friendly harus memakai `app/pages` (PHP) atau menambahkan prerender.
 8. **Dua design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Framework7) punya komponen berbeda; jangan campur.
 9. **Kompatibilitas versi.** Svelte 5 + Vite 8 + Vitest 5 + ESLint 10 membutuhkan Node 22+.
@@ -629,3 +785,8 @@ Helper `cell()`/`render()` milik sayagi akan memprioritaskan folder override ini
 10. **Service worker dan cache.** Setelah deploy, pengguna bisa memakai app shell lama sampai SW baru aktif. Naikkan versi `CACHE` di `sw.js` bila strategi berubah.
 11. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
 12. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.
+
+13. **`trace_id` disimpan statis per proses.** Workerman memproses satu request per proses, jadi aman untuk deployment standar. Jika nanti memakai coroutine/paralel dalam satu proses, pindahkan ke `support\Context`.
+14. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
+15. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
+16. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.

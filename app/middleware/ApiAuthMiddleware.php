@@ -3,7 +3,9 @@
 namespace app\middleware;
 
 use app\service\JwtService;
+use app\service\TokenService;
 use app\support\ApiResponse;
+use app\support\ErrorCode;
 use support\Db;
 use Throwable;
 use Webman\Http\Request;
@@ -21,33 +23,45 @@ final class ApiAuthMiddleware implements MiddlewareInterface
         $header = (string) $request->header('authorization', '');
 
         if (!preg_match('/^Bearer\s+(.+)$/i', $header, $matches)) {
-            return ApiResponse::error('Token Bearer tidak ditemukan.', 401);
+            return ApiResponse::fail(ErrorCode::AuthTokenMissing);
         }
 
         try {
             $claims = JwtService::decode(trim($matches[1]));
         } catch (Throwable) {
-            return ApiResponse::error('Token tidak valid atau kedaluwarsa.', 401);
+            return ApiResponse::fail(ErrorCode::AuthTokenInvalid);
         }
 
         $userId = (int) ($claims['sub'] ?? 0);
 
         if ($userId <= 0) {
-            return ApiResponse::error('Token tidak valid.', 401);
+            return ApiResponse::fail(ErrorCode::AuthTokenInvalid);
+        }
+
+        $sessionError = TokenService::assertActive($claims);
+
+        if ($sessionError !== null) {
+            return ApiResponse::fail($sessionError);
         }
 
         try {
             $user = Db::table(panelTable('users'))->where('id', $userId)->first();
         } catch (Throwable) {
-            return ApiResponse::error('Database belum siap.', 503);
+            return ApiResponse::fail(ErrorCode::DatabaseUnavailable);
         }
 
-        if (!$user || (string) ($user->status ?? '') !== 'active') {
-            return ApiResponse::error('Akun tidak ditemukan atau tidak aktif.', 401);
+        if (!$user) {
+            return ApiResponse::fail(ErrorCode::AuthTokenInvalid);
         }
 
-        $request->user = $user;
-        $request->jwt = $claims;
+        if ((string) ($user->status ?? '') !== 'active') {
+            return ApiResponse::fail(ErrorCode::AuthInactiveAccount);
+        }
+
+        if ($request instanceof \support\Request) {
+            $request->user = $user;
+            $request->jwt = $claims;
+        }
 
         return $handler($request);
     }

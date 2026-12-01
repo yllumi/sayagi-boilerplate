@@ -32,7 +32,8 @@ Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first d
 - Contoh halaman sayagi: beranda, dashboard pengguna (`/dashboard`, membaca session panel), 404.
 - PWA: manifest, service worker (app shell + runtime cache terbatas, network-first untuk navigasi), ikon 192/512/maskable, theme-color light/dark.
 - Mobile-first: viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
-- PHPUnit, Vitest, Pint, ESLint, Prettier, `svelte-check`, GitHub Actions, dan Docker Compose.
+- Pondasi produksi: katalog kode error `SBZ-*` (dokumen + tipe TypeScript digenerate), structured JSON logging dengan `trace_id`, health/readiness probe, halaman `/status`, audit log, rate limit login, rotasi & pencabutan sesi, feature flag, maintenance mode, dan skrip backup/uji restore.
+- PHPUnit, Vitest, Pint, PHPStan, ESLint, Prettier, `svelte-check`, GitHub Actions, dan Docker Compose.
 - `composer dev` menjalankan Webman + Vite sekaligus.
 
 ## Persyaratan
@@ -118,6 +119,18 @@ Semua konfigurasi runtime ada di `.env`. Nilai penting:
 | `CACHE_STORE` | `file` | `file` atau `redis` |
 | `SESSION_DRIVER` | `file` | `file`, `redis`, `redis_cluster` |
 | `APP_ENABLE_REGISTRATION` | `false` | Registrasi publik panel |
+| `LOG_JSON` | `true` | Log JSON terstruktur; `false` untuk log baris |
+| `LOG_LEVEL` | `debug` | Level minimum log (`debug`…`error`) |
+| `OPS_ERROR_WEBHOOK` | — | URL collector exception (Loki/Grafana/webhook); kosong = mati |
+| `SUPPORT_EMAIL`, `SUPPORT_URL` | — | Kontak support di halaman error/status |
+| `MAINTENANCE_MODE` | `false` | Saklar maintenance berbasis environment |
+| `MAINTENANCE_ALLOW_IPS` | — | IP yang tetap boleh akses saat maintenance |
+| `FEATURE_*` | lihat `.env.example` | Feature flag (`AUDIT_LOG`, `STATUS_PAGE`, `API_DOCS`, `REGISTRATION`) |
+| `LOGIN_MAX_ATTEMPTS`, `LOGIN_DECAY_SECONDS` | `5`, `900` | Rate limit login per akun+IP |
+| `LOGIN_IP_MAX_ATTEMPTS` | `30` | Rate limit login per IP |
+| `SUPER_ROLE_ID` | `1` | Role superadmin (terdokumentasi & diaudit) |
+| `AUDIT_RETENTION_DAYS` | `180` | Retensi audit log (`app:prune`) |
+| `JWT_SESSION_RETENTION_DAYS` | `30` | Retensi sesi kedaluwarsa (`app:prune`) |
 | `ADMIN_*` | — | Dipakai `composer setup` untuk admin pertama |
 
 Judul situs, logo, dan identitas panel dapat diubah dari `/panel/setting` atau default-nya di `config/plugin/panel/settings/site.yml`.
@@ -143,10 +156,15 @@ Frontend (Framework7) punya `.env` sendiri (`frontend/.env`, opsional):
 | `composer migrate:app` | Migrasi project di `database/migrations/` (Phinx) |
 | `composer seed:app` | Seeder project di `database/seeds/` (Phinx) |
 | `composer admin` | Buat user panel (`php webman sayagi:user:create`) |
+| `composer errors:generate` | Regenerate `docs/ERROR_CODES.md` + katalog error TypeScript |
+| `composer errors:check` | Verifikasi katalog error sinkron (dipakai CI) |
+| `composer prune` | Hapus sesi kedaluwarsa + audit lama |
+| `composer stan` | PHPStan (level 5) |
 | `composer test` | PHPUnit + Vitest |
 | `composer lint` | Pint + ESLint |
 | `composer fix` | Pint + Prettier |
-| `composer check` | Pint + `svelte-check` |
+| `composer check` | Pint + PHPStan + `svelte-check` |
+| `composer security:audit` | `composer audit` + `npm audit` |
 
 Perintah Webman yang sering dipakai:
 
@@ -156,6 +174,10 @@ php webman db:seed SayagiInitSeeder sayagi
 php webman sayagi:user:create "Nama" "username" "email@example.com" "password-min-8" --role=1 --status=active
 php webman make:migration CreateProductsTable
 php webman route:list
+php webman error:catalog              # regenerate katalog error
+php webman maintenance:on|off|status  # mode pemeliharaan
+php webman app:prune --dry-run        # retensi sesi & audit
+scripts/healthcheck.sh                # probe readiness untuk monitor/cron
 ```
 
 > Migrasi bawaan `php webman migrate` hanya menangani sayagi dan `plugin/*`.
@@ -175,18 +197,44 @@ Akun yang sama bisa login ke panel (`/panel`) dan ke SPA (`/spa/#/login`).
 
 ## API
 
-Semua respons memakai envelope:
+Sukses:
 
 ```json
 { "success": true, "message": "OK", "data": { } }
 ```
 
+Gagal (selalu ada `code` dan `trace_id`):
+
+```json
+{
+  "success": false,
+  "code": "SBZ-AUTH-001",
+  "message": "Username/email atau password salah.",
+  "trace_id": "sbz-0123456789abcdef01234567",
+  "errors": { "field": ["Pesan validasi."] }
+}
+```
+
+Semua kode error beserta penyebab dan langkah troubleshooting ada di
+[docs/ERROR_CODES.md](./docs/ERROR_CODES.md). Kontrak lengkap: `GET /api/openapi.json`
+(sumber: [docs/openapi.json](./docs/openapi.json)).
+
 | Method | Endpoint | Auth | Keterangan |
 |---|---|---|---|
-| `GET` | `/api/health` | — | Health check; `?deep=1` memeriksa DB & Redis |
+| `GET` | `/health` | — | Liveness probe |
+| `GET` | `/health/ready` | — | Readiness (DB, Redis, storage, disk) |
+| `GET` | `/status` | — | Halaman status layanan (HTML) |
+| `GET` | `/api/health` | — | Health JSON; `?deep=1` memeriksa DB & Redis |
+| `GET` | `/api/features` | — | Feature flag aktif |
+| `GET` | `/api/openapi.json` | — | Kontrak OpenAPI |
 | `POST` | `/api/auth/login` | — | Body: `{"username": "...", "password": "..."}` (atau `email`) |
-| `GET` | `/api/auth/me` | Bearer | Profil, role, privilege, JWT claims |
-| `POST` | `/api/auth/logout` | Bearer | Stateless; klien menghapus token |
+| `POST` | `/api/auth/refresh` | Token | Rotasi token (token lama dicabut) |
+| `GET` | `/api/auth/me` | Token | Profil, role, privilege, JWT claims |
+| `POST` | `/api/auth/logout` | Token | Cabut token aktif |
+| `POST` | `/api/auth/logout-all` | Token | Cabut semua sesi |
+| `GET` | `/api/auth/sessions` | Token | Daftar sesi/perangkat |
+| `DELETE` | `/api/auth/sessions/{id}` | Token | Cabut satu sesi |
+| `GET` | `/api/audit-logs` | Token + `audit.read` | Audit log (superadmin selalu boleh) |
 
 Contoh:
 
@@ -201,20 +249,27 @@ curl -s -X POST http://localhost:8989/api/auth/login \
 
 ```text
 app/
-├── controller/Api/        # endpoint JSON (Auth, Me, Health)
-├── exception/Handler.php  # error JSON untuk /api/*
-├── middleware/            # CORS, JWT, asset guard
+├── command/               # error:catalog, maintenance:*, app:prune
+├── controller/Api/        # endpoint JSON (Auth, Me, Health, Features, Audit, OpenAPI)
+├── exception/Handler.php  # error JSON + halaman error ramah
+├── middleware/            # Trace, CORS, Maintenance, JWT, asset guard
 ├── pages/                 # halaman web: beranda + dashboard pengguna
-├── service/JwtService.php
-└── support/               # ApiResponse, RequestInput, UserPresenter
+├── service/               # JwtService, TokenService, AuditLogger, RateLimiter
+├── support/               # ErrorCode, Validator, TraceContext, Authorization, Encrypter
+└── view/                  # template error & status (mandiri, tanpa DB)
 config/
+├── features.php           # feature flag
+├── ops.php                # support, maintenance, error webhook, retensi
+├── security.php           # batas login & superadmin role
 ├── plugin/panel/          # menu.yml, privileges.yml, settings/
 ├── plugin/yllumi/sayagi/  # config hasil publish sayagi
-├── route.php              # /api/*, /spa/, dan redirect /spa/{path} → #!/
+├── route.php              # /health, /status, /api/*, /spa/
 └── migration.php          # Phinx untuk migrasi aplikasi
-database/migrations/       # migrasi aplikasi sendiri
+database/migrations/       # migrasi aplikasi (audit_logs, jwt_sessions)
+docs/                      # ERROR_CODES, OPERATIONS, DATA_MIGRATION, modul, OpenAPI
 frontend/                  # Svelte 5 + Vite + TypeScript + Framework7 (PWA mobile)
 public/spa/                # hasil build SPA (gitignored)
+scripts/                   # backup.sh, restore.sh, verify-backup.sh, healthcheck.sh
 ```
 
 Penjelasan lengkap: **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
@@ -226,11 +281,15 @@ composer test          # PHPUnit (unit + smoke HTTP/PWA) + Vitest
 composer test:php
 composer test:js
 composer lint          # Pint --test + ESLint
-composer check         # Pint --test + svelte-check
+composer stan          # PHPStan level 5 (app, support, config)
+composer check         # Pint --test + PHPStan + svelte-check
+composer errors:check  # katalog error sinkron dengan ErrorCode
 ```
 
-Test smoke HTTP mencakup `/api/health`, endpoint terproteksi tanpa token, login + `/api/auth/me`,
-halaman `/dashboard` (logged-out), 404, serta aset PWA (`manifest.json`, ikon, `sw.js`).
+Test smoke HTTP mencakup `/api/health`, `/health`, `/health/ready`, `/status`,
+endpoint terproteksi tanpa token (kode `SBZ-AUTH-004` + `trace_id`), validasi login,
+login + `/api/auth/me`, halaman `/dashboard` (logged-out), 404, serta aset PWA
+(`manifest.json`, ikon, `sw.js`).
 
 Test fitur PHPUnit memanggil server yang sedang berjalan di `http://127.0.0.1:8989`; jika tidak ada, test tersebut di-skip. Untuk menguji login:
 
@@ -281,6 +340,12 @@ docker compose exec app php webman sayagi:user:create \
 6. Arahkan reverse proxy (Nginx/Caddy) ke `127.0.0.1:8989`.
 7. Batasi `CORS_ALLOWED_ORIGINS` ke domain SPA jika SPA di-host terpisah.
 8. Pastikan `runtime/` dan `public/uploads/` writable oleh user proses.
+9. Set `OPS_ERROR_WEBHOOK` dan kirim log JSON ke collector; buat alert di `/health/ready`.
+10. Jadwalkan `scripts/backup.sh` harian dan `scripts/verify-backup.sh` mingguan.
+11. Jalankan migrasi aplikasi: `composer migrate:app`.
+
+Environment staging tersedia di `.env.staging.example`; lihat
+[docs/OPERATIONS.md](./docs/OPERATIONS.md) untuk backup, insiden, maintenance, dan SLA.
 
 ## Troubleshooting
 
@@ -296,11 +361,22 @@ docker compose exec app php webman sayagi:user:create \
 | Chunk JS besar (~1 MB) | Framework7 bundle memang besar (≈265 KB gzip). Jika perlu, code-split route dengan `asyncComponent`. |
 | `Class "Redis" not found` | Ekstensi PHP `redis` belum terpasang. Di Docker sudah termasuk; di host pasang `php-redis`. |
 | Docker memakai DB host, bukan service `mysql` | Pastikan memakai `.env.docker` (bukan `.env`) dan volume `./.env.docker:/app/.env`. |
+| Muncul kode `SBZ-*` di UI | Cari kode di [docs/ERROR_CODES.md](./docs/ERROR_CODES.md), lalu telusuri `trace_id` di `runtime/logs/webman-*.log`. |
+| Log sulit dibaca | Set `LOG_JSON=false` sementara, atau olah dengan `jq`. |
+| `/health/ready` 503 | Cek `checks` pada respons; biasanya DB/Redis/storage. |
+| Sesi tidak bisa dicabut | Jalankan `composer migrate:app` agar tabel `jwt_sessions` ada. |
+| Aplikasi terkunci maintenance | `php webman maintenance:status` lalu `maintenance:off`; cek juga `MAINTENANCE_MODE`. |
 | Error Alpine di modal **New Key** Redis | Bug upstream sayagi 0.6.6; lihat [ARCHITECTURE.md](./ARCHITECTURE.md) bagian known issues. |
 
 ## Dokumentasi
 
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** — arsitektur, alur request, keputusan desain, resep ekstensi (Bahasa Indonesia).
+- **[docs/ERROR_CODES.md](./docs/ERROR_CODES.md)** — katalog kode error (digenerate).
+- **[docs/OPERATIONS.md](./docs/OPERATIONS.md)** — environment, logging, backup/restore, insiden, maintenance.
+- **[docs/DATA_MIGRATION.md](./docs/DATA_MIGRATION.md)** — playbook migrasi data & kebijakan versi.
+- **[docs/modules/](./docs/modules/)** — panduan per modul (mulai dari `auth.md`).
+- **[docs/openapi.json](./docs/openapi.json)** — kontrak API.
+- **[CHANGELOG.md](./CHANGELOG.md)** — riwayat rilis.
 - **[AGENTS.md](./AGENTS.md)** — instruksi untuk Copilot, Cursor, Claude Code, dan OpenCode (English).
 - **[CLAUDE.md](./CLAUDE.md)** — pointer untuk Claude Code.
 - `.github/copilot-instructions.md` dan `.cursor/rules/project.mdc` — pointer kompatibilitas.

@@ -13,7 +13,7 @@ final class JwtService
     public const MIN_SECRET_LENGTH = 32;
 
     /**
-     * @return array{token: string, expires_in: int, expires_at: int}
+     * @return array{token: string, expires_in: int, expires_at: int, jti: string}
      */
     public static function issue(array $claims): array
     {
@@ -32,6 +32,7 @@ final class JwtService
             'token' => JWT::encode($payload, self::secret(), self::ALGORITHM),
             'expires_in' => $ttl,
             'expires_at' => (int) $payload['exp'],
+            'jti' => (string) $payload['jti'],
         ];
     }
 

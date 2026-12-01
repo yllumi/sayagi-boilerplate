@@ -15,5 +15,5 @@ return [
     'name' => Env::string('APP_NAME', 'Sayagi Svelte'),
     'url' => Env::string('APP_URL', 'http://localhost:8989'),
     'env' => Env::string('APP_ENV', 'production'),
-    'version' => '0.1.0',
+    'version' => '0.2.0',
 ];

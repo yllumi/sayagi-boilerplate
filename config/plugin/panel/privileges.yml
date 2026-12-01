@@ -1,3 +1,5 @@
+audit:
+  - { read: 'Read audit logs' }
 dashboard:
   - { read: 'Read dashboard data' }
   - { set_widget: 'Customize dashboard widgets' }

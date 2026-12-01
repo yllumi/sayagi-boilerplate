@@ -25,7 +25,7 @@ final class CorsMiddleware implements MiddlewareInterface
 
         $headers = [
             'Access-Control-Allow-Methods' => 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-            'Access-Control-Allow-Headers' => 'Accept, Authorization, Content-Type, X-Requested-With',
+            'Access-Control-Allow-Headers' => 'Accept, Authorization, Content-Type, X-Requested-With, X-Request-Id',
             'Access-Control-Max-Age' => '86400',
         ];
 

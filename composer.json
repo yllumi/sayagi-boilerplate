@@ -38,6 +38,7 @@
     },
     "require-dev": {
         "laravel/pint": "^1.18",
+        "phpstan/phpstan": "^2.3",
         "phpunit/phpunit": "^11.5"
     },
     "autoload": {
@@ -95,6 +96,19 @@
         "admin": [
             "@php webman sayagi:user:create"
         ],
+        "errors:generate": [
+            "@php webman error:catalog"
+        ],
+        "errors:check": [
+            "@php webman error:catalog --check"
+        ],
+        "prune": [
+            "@php webman app:prune"
+        ],
+        "security:audit": [
+            "composer audit",
+            "npm --prefix frontend audit --omit=dev --audit-level=high"
+        ],
         "test": [
             "@php vendor/bin/phpunit",
             "npm --prefix frontend run test"
@@ -113,8 +127,12 @@
             "@php vendor/bin/pint",
             "npm --prefix frontend run format"
         ],
+        "stan": [
+            "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G"
+        ],
         "check": [
             "@php vendor/bin/pint --test",
+            "@php vendor/bin/phpstan analyse --no-progress --memory-limit=1G",
             "npm --prefix frontend run check"
         ]
     },

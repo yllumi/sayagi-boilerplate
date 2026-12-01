@@ -1,0 +1,38 @@
+name: Security audit
+
+on:
+  schedule:
+    # Every Monday 02:00 UTC (09:00 WIB).
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  composer:
+    name: Composer advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+
+      - name: composer audit
+        run: composer audit --locked --no-dev --format=plain
+
+  npm:
+    name: npm advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm audit
+        run: npm --prefix frontend audit --omit=dev --audit-level=high

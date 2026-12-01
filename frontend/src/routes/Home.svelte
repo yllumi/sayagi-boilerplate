@@ -19,10 +19,11 @@
   import { api } from '../lib/api'
   import { auth } from '../lib/auth.svelte'
   import { APP_NAME, PANEL_URL, WEB_URL } from '../lib/config'
+  import { describeError, type ErrorDisplay } from '../lib/errors'
   import type { HealthPayload } from '../lib/types'
 
   let health = $state<HealthPayload | null>(null)
-  let healthError = $state<string | null>(null)
+  let healthError = $state<ErrorDisplay | null>(null)
   let checking = $state(false)
 
   async function checkHealth(deep = false) {
@@ -33,7 +34,7 @@
       health = await api.get<HealthPayload>(`/health${deep ? '?deep=1' : ''}`)
     } catch (error) {
       health = null
-      healthError = error instanceof Error ? error.message : 'API tidak dapat dihubungi.'
+      healthError = describeError(error)
     } finally {
       checking = false
     }
@@ -88,8 +89,16 @@
           <div class="block-footer no-margin-top no-padding-top">
             {health
               ? `${health.app} · ${health.env}`
-              : (healthError ?? 'Tarikan ke bawah untuk memuat ulang.')}
+              : (healthError?.message ?? 'Tarikan ke bawah untuk memuat ulang.')}
           </div>
+          {#if healthError?.code}
+            <div class="block-footer no-margin-top no-padding-top">
+              Kode <code>{healthError.code}</code>
+              {#if healthError.traceId}
+                · trace <code>{healthError.traceId}</code>
+              {/if}
+            </div>
+          {/if}
         </div>
         <Button small tonal onclick={() => checkHealth(true)} disabled={checking}>Cek DB</Button>
       </div>
@@ -131,7 +140,12 @@
         </ListItem>
       {/each}
     {:else}
-      <ListItem title="Belum ada data" subtitle="Jalankan pengecekan untuk melihat status." />
+      <ListItem
+        title="Belum ada data"
+        subtitle={checking
+          ? 'Memeriksa dependensi...'
+          : 'Jalankan pengecekan untuk melihat status.'}
+      />
     {/if}
   </List>
 
