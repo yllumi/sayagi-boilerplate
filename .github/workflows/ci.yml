@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (PHP)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: sayagi_svelte
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: gd, pdo_mysql, mbstring, pcntl, sockets, redis
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php -r "require 'vendor/autoload.php'; support\Setup::postCreate(null);"
+          sed -i 's/^DB_HOST=.*/DB_HOST=127.0.0.1/' .env
+          sed -i 's/^DB_PORT=.*/DB_PORT=3306/' .env
+          sed -i 's/^DB_DATABASE=.*/DB_DATABASE=sayagi_svelte/' .env
+          sed -i 's/^DB_USERNAME=.*/DB_USERNAME=root/' .env
+          sed -i 's/^DB_PASSWORD=.*/DB_PASSWORD=root/' .env
+          sed -i 's/^REDIS_HOST=.*/REDIS_HOST=127.0.0.1/' .env
+          sed -i 's/^REDIS_PORT=.*/REDIS_PORT=6379/' .env
+
+      - name: Migrate and seed
+        run: |
+          php webman migrate -a
+          php webman db:seed SayagiInitSeeder sayagi
+          php webman sayagi:user:create "CI Admin" ci-admin ci@example.com "CiPassword123!" --role=1 --status=active
+
+      - name: Start Webman
+        run: |
+          nohup php start.php start > /tmp/webman.log 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8989/api/health > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/webman.log
+          exit 1
+
+      - name: Run PHPUnit
+        env:
+          TEST_BASE_URL: http://127.0.0.1:8989
+          TEST_ADMIN_USERNAME: ci-admin
+          TEST_ADMIN_PASSWORD: CiPassword123!
+        run: php vendor/bin/phpunit
+
+      - name: Check PHP style
+        run: php vendor/bin/pint --test
+
+  frontend:
+    name: Frontend (Svelte)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --prefix frontend
+
+      - name: Type-check
+        run: npm --prefix frontend run check
+
+      - name: Lint
+        run: npm --prefix frontend run lint
+
+      - name: Check formatting
+        run: npm --prefix frontend run format:check
+
+      - name: Test
+        run: npm --prefix frontend run test
+
+      - name: Build
+        run: npm --prefix frontend run build

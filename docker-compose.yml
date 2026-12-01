@@ -1,0 +1,74 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    working_dir: /app
+    command: sh docker/entrypoint.sh
+    ports:
+      - "${APP_PORT:-8989}:8989"
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:8989}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-0}
+    env_file:
+      - .env.docker
+    volumes:
+      - .:/app
+      # Keep host development (.env) separate from Docker (.env.docker).
+      - ./.env.docker:/app/.env
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8989/api/health') === false ? 1 : 0);"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: sayagi_svelte
+      MYSQL_USER: sayagi
+      MYSQL_PASSWORD: secret
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "${DB_FORWARD_PORT:-3311}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "${REDIS_FORWARD_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app/frontend
+    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    ports:
+      - "${VITE_PORT:-5473}:5473"
+    environment:
+      API_PROXY_TARGET: http://app:8989
+    volumes:
+      - .:/app
+      - frontend-node-modules:/app/frontend/node_modules
+    depends_on:
+      - app
+    profiles:
+      - frontend
+
+volumes:
+  mysql-data:
+  redis-data:
+  frontend-node-modules:

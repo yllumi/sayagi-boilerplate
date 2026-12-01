@@ -1,0 +1,577 @@
+# Arsitektur — Sayagi Svelte Boilerplate
+
+Dokumen ini menjelaskan struktur, alur request, keputusan desain, dan resep ekstensi project. Untuk instruksi agen AI, lihat [AGENTS.md](./AGENTS.md).
+
+## 1. Tujuan, ruang lingkup, dan peruntukan fitur
+
+Starter ini dipakai berulang untuk project baru dengan tiga permukaan yang sengaja dipisah:
+
+1. **Backend PHP** berjalan di Webman 2.
+2. **Panel admin** memakai `yllumi/sayagi` apa adanya (PHP + Bootstrap/Alpine).
+3. **Aplikasi pengguna** dipecah menjadi dua: halaman web (sayagi) dan aplikasi mobile (Svelte PWA).
+
+### 1.1 Peruntukan fitur (kontrak)
+
+| Permukaan | Peruntukan | Siapa penggunanya | Teknologi | URL |
+|---|---|---|---|---|
+| **Panel admin** | Administrasi: user, role, privilege, menu, setting, Redis, email | Admin/operator | sayagi (PHP + Bootstrap/Alpine), session | `/panel` |
+| **Halaman sayagi** | Dashboard pengguna versi web/desktop | Pengguna akhir (web) | `app/pages/**` + `PageRouter`, SSR PHP, session panel | `/`, `/dashboard` |
+| **Svelte** | Aplikasi mobile (PWA), installable, mobile-first | Pengguna akhir (HP) | Svelte 5 + Vite + Tailwind/daisyUI, JWT | `/spa/` |
+
+Konsekuensi aturan:
+
+- Fitur yang **mengelola data orang lain** hanya boleh ada di panel `/panel`.
+- Fitur **pengguna versi web/desktop** dibuat sebagai halaman di `app/pages/` dan boleh membaca session panel.
+- Fitur **pengguna versi mobile** dibuat di `frontend/` dan hanya berkomunikasi lewat JSON API.
+- SPA tidak boleh memuat modul administrasi, dan `app/pages` tidak boleh memuat alur mobile-first.
+- Kedua sisi pengguna memakai **sumber user yang sama** (`mein_users`), tetapi mekanisme auth berbeda
+  (session untuk web, JWT untuk mobile).
+
+Prinsip yang dipegang:
+
+- Satu sumber user untuk panel dan SPA (tabel `mein_users` sayagi, hash Phpass).
+- Tidak ada template engine dan tidak ada `webman/validation`; validasi API ditulis eksplisit di controller.
+- Frontend tidak boleh mengimpor kode PHP, dan backend tidak boleh mengimpor kode Svelte.
+- Semua yang di-generate vendor (tema, aset) tidak di-commit; konfigurasi yang perlu diubah user di-commit.
+
+## 2. Stack dan versi
+
+| Layer | Teknologi |
+|---|---|
+| Runtime | PHP >= 8.2, Workerman 5, Webman 2.2 |
+| Framework | `workerman/webman-framework` |
+| CLI | `webman/console` (membuat launcher `webman`) |
+| Database | `webman/database` + MySQL 8 / MariaDB |
+| Cache/Redis | `webman/redis`, `webman/cache`, `ext-redis` |
+| Admin | `yllumi/sayagi` 0.6.x (Composer plugin) |
+| Auth API | `firebase/php-jwt` (HS256) |
+| Migrasi | `robmorgan/phinx` (via sayagi) |
+| Frontend | Svelte 5, Vite 8, TypeScript 5.9, `svelte-spa-router` 5, PWA (manifest + service worker) |
+| Styling | Tailwind CSS 4 + daisyUI 5 |
+| Test | PHPUnit 11, Vitest 5 |
+| Lint | Pint, ESLint 10, Prettier 3, `svelte-check` |
+| Deploy | Docker Compose (dev), systemd/supervisor atau container (prod) |
+
+## 3. Topologi
+
+### 3.1 Development
+
+```text
+┌──────────────┐        /api/* (proxy)        ┌──────────────────┐
+│  Browser     │ ───────────────────────────> │  Vite  :5473     │
+│              │                              │  (SPA, HMR)      │
+└──────┬───────┘                              └────────┬─────────┘
+       │                                               │
+       │  /, /panel, /api (langsung)                    │ proxy
+       v                                               v
+┌──────────────────────────────────────────────────────────────┐
+│                     Webman :8989                             │
+│  /            → app/pages (sayagi PageRouter, SSR PHP)       │
+│  /panel       → yllumi/sayagi (session)                       │
+│  /api/*       → app/controller/Api (JWT)                      │
+│  /spa/*       → public/spa (hasil build, untuk cek produksi)  │
+└───────────────┬───────────────────────────────┬──────────────┘
+                │                               │
+          ┌─────v─────┐                   ┌─────v─────┐
+          │  MySQL    │                   │  Redis    │
+          └───────────┘                   └───────────┘
+```
+
+- `composer dev` menjalankan dua proses: `php start.php start` dan `npm --prefix frontend run dev`.
+- Vite mem-proxy `/api` ke `http://127.0.0.1:8989`, sehingga browser melihat same-origin dan CORS tidak diperlukan saat dev.
+- `frontend/vite.config.ts` memakai `base: '/'` saat dev dan `base: '/spa/'` saat build.
+- Docker memakai `.env.docker` yang di-mount ke `/app/.env`. Ini perlu karena phpdotenv di Webman bersifat *mutable*: nilai `.env` menimpa environment container, sehingga override `environment:` di Compose tidak cukup.
+
+### 3.2 Produksi (pilihan project ini)
+
+```text
+Browser ──> Webman :8989 ──┬── /            → app/pages (SSR PHP)
+                           ├── /panel       → yllumi/sayagi (session)
+                           ├── /api/*       → JSON API (JWT)
+                           └── /spa/*       → public/spa (SPA statis, hash router)
+```
+
+Build Svelte disalin ke `public/spa/`, lalu dilayani oleh Webman sebagai file statis. Karena SPA memakai **hash routing** (`#/login`), tidak perlu rewrite server untuk deep link.
+
+Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
+
+1. Serve `public/spa/` dari web server statis.
+2. Set `VITE_API_BASE_URL=https://api.example.com/api` saat build.
+3. Tambahkan origin SPA ke `CORS_ALLOWED_ORIGINS`.
+
+> **Jangan memakai `/app/` sebagai base SPA.** Webman memakai prefix `/app/{plugin}` untuk public directory app-plugin. `/app/assets/...` akan dianggap milik plugin `assets`, bukan file SPA. Base yang dipakai: `/spa/`.
+
+## 4. Struktur direktori
+
+```text
+.
+├── app/
+│   ├── controller/Api/          # endpoint JSON (Auth, Me, Health)
+│   ├── exception/Handler.php    # error JSON untuk path /api/*
+│   ├── middleware/
+│   │   ├── ApiAuthMiddleware.php    # verifikasi Bearer JWT
+│   │   ├── AssetNotFoundMiddleware.php # 404 untuk file statis yang hilang
+│   │   ├── CorsMiddleware.php       # header CORS hanya untuk /api/*
+│   │   └── StaticFile.php           # middleware statis bawaan webman
+│   ├── pages/                   # halaman web (dashboard pengguna)
+│   │   ├── BaseController.php
+│   │   ├── _layouts/index.php
+│   │   ├── home/
+│   │   ├── dashboard/           # dashboard pengguna, membaca session panel
+│   │   └── notfound/
+│   ├── process/                 # process HTTP + file monitor
+│   ├── service/JwtService.php   # issue/decode JWT HS256
+│   └── support/
+│       ├── ApiResponse.php      # envelope {success,message,data}
+│       ├── RequestInput.php     # form + JSON body
+│       └── UserPresenter.php    # whitelist field user
+├── config/
+│   ├── app.php                  # nama, URL, timezone Asia/Jakarta
+│   ├── cache.php                # file/redis/array
+│   ├── database.php             # koneksi MySQL utama
+│   ├── exception.php            # handler JSON untuk API
+│   ├── middleware.php           # CORS + asset guard global
+│   ├── migration.php            # Phinx untuk migrasi aplikasi
+│   ├── process.php              # listen :8989, worker count
+│   ├── redis.php                # koneksi redis default + cache
+│   ├── route.php                # /api/*, /spa/*
+│   ├── session.php              # file/redis, cookie settings
+│   ├── translation.php          # locale id
+│   ├── view.php                 # handler Raw (wajib untuk sayagi)
+│   └── plugin/
+│       ├── panel/               # menu.yml, privileges.yml, settings/
+│       └── yllumi/sayagi/       # config hasil publish sayagi
+├── database/
+│   ├── migrations/              # migrasi aplikasi (Phinx)
+│   └── seeds/
+├── frontend/
+│   ├── public/
+│   │   ├── manifest.json        # PWA manifest (disalin ke public/spa/)
+│   │   ├── sw.js                # service worker (scope /spa/)
+│   │   └── icons/               # 192, 512, maskable, apple-touch
+│   ├── src/
+│   │   ├── App.svelte           # shell + routes map (mobile-first)
+│   │   ├── lib/
+│   │   │   ├── api.ts           # fetch wrapper + ApiError
+│   │   │   ├── auth.svelte.ts   # runes store (token, user, privileges)
+│   │   │   ├── pwa.ts           # registrasi service worker (production)
+│   │   │   ├── storage.ts       # localStorage token
+│   │   │   ├── config.ts
+│   │   │   └── types.ts
+│   │   └── routes/              # Home, Login, Dashboard, NotFound
+│   ├── tests/                   # Vitest
+│   ├── vite.config.ts
+│   └── package.json
+├── public/
+│   ├── spa/                     # hasil `composer build` (gitignored)
+│   ├── panel_theme/             # publish sayagi (5 MB, gitignored)
+│   ├── page_theme/              # publish sayagi (4.4 MB, gitignored)
+│   └── uploads/                 # avatar & upload user (gitignored)
+├── runtime/                     # log, session, cache (gitignored)
+├── support/
+│   ├── Dev.php                  # runner `composer dev`
+│   ├── Env.php                  # typed getenv
+│   ├── Setup.php                # post-create + `composer setup`
+│   ├── Request.php              # properti user/jwt bertipe
+│   └── bootstrap.php            # bootstrap framework
+├── tests/
+│   ├── Unit/JwtServiceTest.php
+│   └── Feature/ApiSmokeTest.php
+├── docker/                      # Dockerfile + entrypoint
+├── docker-compose.yml
+├── phpunit.xml
+├── pint.json
+└── composer.json
+```
+
+## 5. Alur request
+
+### 5.1 Halaman web pengguna (`/`, `/dashboard`, `/notfound`)
+
+1. Webman memuat `config/route.php` root, lalu route plugin sayagi (`config/plugin/yllumi/sayagi/route.php`).
+2. Sayagi memanggil `PageRouter::init()` yang mendaftarkan `Route::fallback`.
+3. Fallback memindai `app/pages/{path}/PageController.php`.
+4. `BaseController::getIndex()` merender `template.php` menjadi string (`pageView()`), lalu membungkusnya dengan `app/pages/_layouts/index.php` lewat handler Raw (`view('/app/pages/_layouts/index', ...)`).
+5. Tidak ada template engine: `config/view.php` memakai `support\view\Raw`.
+
+Halaman ini adalah permukaan **web** untuk pengguna: beranda, dashboard pengguna, dan 404.
+`/dashboard` membaca `session('user')` yang di-set sayagi saat login panel, sehingga pengguna yang
+sudah masuk di `/panel` langsung dikenali. Halaman pengguna web yang lebih kaya ditambah sebagai
+folder baru di `app/pages/` (bukan di SPA).
+
+### 5.2 Panel admin (`/panel`)
+
+1. Route eksplisit sayagi (`AuthController`, `DashboardController`, dst.).
+2. `PanelAuthMiddleware` memeriksa session; user yang belum login diarahkan ke `/panel/auth/login`.
+3. Password diverifikasi dengan `Yllumi\Sayagi\libraries\Phpass` terhadap `mein_users.password`.
+4. Session disimpan di file (`runtime/sessions`) atau Redis (`SESSION_DRIVER=redis`).
+5. Privilege dicek dengan `isAllow()` / atribut `#[RequirePrivilege]`, memakai `rolePrivileges()` yang di-cache via `support\Cache`.
+
+### 5.3 JSON API (`/api/*`)
+
+1. `config/route.php` mendaftarkan route eksplisit dan group `/api` dengan `ApiAuthMiddleware`.
+2. `CorsMiddleware` (global) menambahkan header CORS hanya untuk path `api`/`api/*`; preflight `OPTIONS` dijawab `204`.
+3. Endpoint login memverifikasi user + Phpass, lalu menerbitkan JWT.
+4. Endpoint terproteksi memakai `Authorization: Bearer <token>`.
+5. `ApiAuthMiddleware` men-decode JWT, memuat ulang user dari DB, memastikan `status = active`, lalu mengisi `$request->user` dan `$request->jwt`.
+6. `app\exception\Handler` mengubah exception di path `/api/*` menjadi JSON, bukan halaman HTML.
+7. Path `/api/*` yang tidak dikenal dijawab JSON 404.
+
+Envelope:
+
+```json
+{ "success": true, "message": "OK", "data": { } }
+{ "success": false, "message": "Pesan error", "errors": { } }
+```
+
+### 5.4 Aplikasi mobile / PWA (`/spa/`)
+
+1. `Route::get('/spa/')` mengembalikan `public/spa/index.html` dengan status 200.
+2. Aset `/spa/assets/*`, `/spa/icons/*`, `/spa/manifest.json`, dan `/spa/sw.js` dilayani langsung
+   oleh static file handler Webman (tanpa melewati global middleware).
+3. `svelte-spa-router` membaca `location.hash`; route yang tersedia: `/`, `/login`, `/dashboard`, `*`.
+4. `auth.svelte.ts` memulihkan token dari `localStorage`, memanggil `/api/auth/me`, dan mengisi user/role/privilege.
+5. `api.ts` menambahkan header Bearer dan membuka envelope `data`.
+6. `/spa/{path}` (tanpa hash) di-redirect ke `/spa/#{path}` untuk kompatibilitas tautan lama.
+7. `src/lib/pwa.ts` mendaftarkan `sw.js` hanya pada build produksi (`import.meta.env.PROD`).
+8. Service worker memakai scope `/spa/`: navigasi network-first dengan fallback app shell,
+   aset same-origin stale-while-revalidate, dan tidak pernah menyimpan respons `/api/*`.
+
+## 6. Autentikasi dan otorisasi
+
+### 6.1 Dua mekanisme, satu sumber user
+
+| Konteks | Mekanisme | Cookie/token | Dipakai oleh |
+|---|---|---|---|
+| Panel `/panel` | Session + Phpass | `PHPSID` (HttpOnly, SameSite=Lax) | UI sayagi (PHP) |
+| API `/api` | JWT HS256 + Phpass | `Authorization: Bearer` | SPA Svelte |
+
+Keduanya membaca tabel yang sama (`panelTable('users')`). Logout panel menghapus session; logout API bersifat **stateless** — klien menghapus token. Tidak ada denylist token di v1.
+
+### 6.2 JWT
+
+Payload yang diterbitkan `JwtService::issue()`:
+
+```json
+{
+  "iss": "http://localhost:8989",
+  "iat": 1796125116,
+  "nbf": 1796125116,
+  "exp": 1796128716,
+  "jti": "…",
+  "sub": "1",
+  "name": "Administrator",
+  "username": "admin",
+  "email": "admin@example.com",
+  "role_id": 1
+}
+```
+
+- Algoritma: `HS256`.
+- Secret: `JWT_SECRET`, fallback `APP_KEY`; minimal 32 karakter; digenerate `composer setup`.
+- TTL: `JWT_TTL` (default 3600 detik).
+- `ApiAuthMiddleware` selalu memuat ulang user dari DB; perubahan status/role langsung berlaku tanpa menunggu token kedaluwarsa.
+
+### 6.3 Privilege
+
+- `GET /api/auth/me` mengembalikan `privileges` dari `rolePrivileges($roleId)` (format `{feature: [action, ...]}`) dan `is_super`.
+- Role `1` (Super) melewati semua pengecekan; SPA mengecek `auth.isSuper` lebih dulu, lalu `auth.can('feature.action')`.
+- Untuk endpoint API baru yang butuh privilege, tambahkan pengecekan di controller/middleware; `isAllow()` milik sayagi berbasis session sehingga tidak dipakai di API.
+
+## 7. Data dan migrasi
+
+- Database default: MySQL. Konfigurasi root ada di `config/database.php`; koneksi plugin sayagi ada di `config/plugin/yllumi/sayagi/database.php` (keduanya membaca env yang sama).
+- Nama tabel panel dapat diubah di `config/plugin/yllumi/sayagi/app.php` → `tables`. Selalu gunakan helper `panelTable('users'|'user_profile'|'roles'|'role_privileges')`, jangan hardcode `mein_*`.
+- Migrasi & seeder sayagi:
+
+  ```bash
+  php webman migrate -a
+  php webman db:seed SayagiInitSeeder sayagi
+  ```
+
+- Migrasi aplikasi:
+
+  ```bash
+  php webman make:migration CreateProductsTable   # membuat file di database/migrations
+  composer migrate:app                            # menjalankan Phinx dengan config/migration.php
+  composer seed:app                               # menjalankan seeder aplikasi
+  ```
+
+- `config/migration.php` adalah konfigurasi Phinx untuk aplikasi. `php webman migrate` hanya menangani sayagi + `plugin/*`, bukan `database/migrations/`.
+- Cache default `file` (`CACHE_STORE=file`) agar panel tetap berfungsi tanpa Redis. Ubah ke `redis` untuk produksi multi-node.
+- Session default `file`; ubah `SESSION_DRIVER=redis` untuk deployment multi-node.
+
+## 8. Konfigurasi dan environment
+
+`.env` dimuat oleh framework (`support/bootstrap.php` memakai `vlucas/phpdotenv`) sebelum config dievaluasi. `support\Env` menyediakan pembacaan bertipe (`Env::string`, `Env::int`, `Env::bool`).
+
+Kelompok variabel:
+
+- **App**: `APP_NAME`, `APP_ENV`, `APP_DEBUG`, `APP_URL`, `APP_PORT`, `WEBMAN_WORKERS`, `APP_KEY`.
+- **JWT**: `JWT_SECRET`, `JWT_TTL`.
+- **CORS**: `CORS_ALLOWED_ORIGINS` (comma-separated, boleh `*`).
+- **Database**: `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_POOL_MIN`, `DB_POOL_MAX`.
+- **Redis**: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`, `REDIS_DB`, `REDIS_CACHE_DB` (butuh ekstensi PHP `redis`).
+- **Cache/session**: `CACHE_STORE`, `SESSION_DRIVER`, `SESSION_NAME`, `SESSION_SECURE`, `SESSION_DOMAIN`.
+- **Sayagi**: `APP_ENABLE_REGISTRATION`.
+- **Setup admin**: `ADMIN_NAME`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+
+Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_PROXY_TARGET` untuk target proxy Vite.
+
+## 9. Frontend
+
+### 9.1 Build dan base path
+
+- Dev: `base: '/'`, Vite di `:5473`, proxy `/api` → `:8989`.
+- Prod: `base: '/spa/'`, `build.outDir: '../public/spa'`, `emptyOutDir: true`.
+- `svelte-spa-router` v5 memakai hash, jadi tidak ada fallback route SPA di Webman.
+
+### 9.0 PWA
+
+- `frontend/public/manifest.json` memakai path relatif (`start_url: "./"`, `scope: "./"`), sehingga
+  tetap benar di dev (`/`) maupun produksi (`/spa/`).
+- Ikon: `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `apple-touch-icon.png` di
+  `frontend/public/icons/`, disalin Vite ke `public/spa/icons/`.
+- Service worker `frontend/public/sw.js`:
+  - `install`: precache app shell (`./`, `./index.html`, `./manifest.json`).
+  - `activate`: hapus cache versi lama, `clients.claim()`.
+  - `fetch`: network-first untuk navigasi, stale-while-revalidate untuk aset, lewati `/api/*` dan
+    request cross-origin.
+- Registrasi hanya di produksi; dev tidak memakai service worker agar HMR tidak tersangkut cache.
+- Jika mengubah strategi cache, naikkan `CACHE` di `sw.js` agar cache lama dibersihkan.
+- Manifest memakai ekstensi `.json` (bukan `.webmanifest`) karena MIME map Workerman tidak memuat
+  `webmanifest`, sehingga browser bisa menolak manifest bila disajikan `application/octet-stream`.
+
+### 9.2 State dan API
+
+- `src/lib/storage.ts` — satu-satunya tempat menyentuh `localStorage` (`sayagi.token`).
+- `src/lib/api.ts` — `fetch` wrapper; menambahkan `Authorization`, membuka envelope, melempar `ApiError` (status + message + errors).
+- `src/lib/auth.svelte.ts` — class dengan runes `$state`; `login`, `refresh`, `restore`, `logout`, `can(privilege)`.
+- `src/App.svelte` — shell navigasi, tema terang/gelap, `Router`.
+- `src/routes/*` — halaman; `Dashboard` memakai `$effect` untuk redirect ke login saat token hilang.
+
+### 9.3 Styling
+
+- Tailwind CSS v4 lewat plugin Vite (`@tailwindcss/vite`), bukan PostCSS.
+- daisyUI v5 diaktifkan dengan `@plugin 'daisyui' { themes: light --default, dark --prefersdark; }` di `src/app.css`.
+- Tema diganti dengan `data-theme` pada `<html>` dan disimpan di `localStorage` (`sayagi.theme`).
+
+## 10. Routing dan aset statis — hal yang mudah salah
+
+1. **`/app` reserved.** Webman menganggap `/app/{plugin}/...` sebagai public directory app-plugin. SPA memakai `/spa`.
+2. **Fallback sayagi mengembalikan HTML 200 untuk path tak dikenal.** Tanpa penjagaan, permintaan `.js`/`.css` yang hilang akan menerima halaman home (HTML) dengan status 200, lalu browser mengeksekusinya sebagai JavaScript/CSS. `AssetNotFoundMiddleware` mengembalikan 404 untuk path yang terlihat seperti file dan tidak ada di `public/`.
+3. **`initTheme.js` hilang di sayagi 0.6.6.** Layout admin mereferensikan `/panel_theme/static/js/initTheme.js`, tetapi file itu tidak ada di paket. Boilerplate menyediakan shim kosong di `public/panel_theme/static/js/initTheme.js` (di-whitelist di `.gitignore`).
+4. **Static file dilayani sebelum route.** File yang ada di `public/` tidak melewati global middleware; middleware hanya melihat request yang tidak menemukan file.
+5. **Panel & SPA berbagi cookie domain.** Session panel memakai `SameSite=Lax`; jangan ubah ke `None` tanpa HTTPS + `Secure`.
+
+## 11. Build dan deployment
+
+### 11.1 Build
+
+```bash
+composer build                  # npm --prefix frontend run build
+```
+
+Hasil: `public/spa/index.html`, `public/spa/assets/*`, `public/spa/favicon.svg`.
+
+### 11.2 Proses produksi
+
+```bash
+php start.php start             # foreground
+php start.php start -d          # daemon
+php start.php reload            # reload kode tanpa downtime
+php start.php stop
+```
+
+- Worker: `WEBMAN_WORKERS` (default 4).
+- File monitor aktif saat `php start.php start` tanpa `-d`; matikan di produksi (mode daemon) atau lewat `-d`.
+- `runtime/` harus writable (log, session, cache).
+- `public/uploads/` harus writable (avatar).
+
+### 11.3 Reverse proxy
+
+Webman adalah HTTP server mandiri. Nginx cukup mem-proxy seluruh request:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8989;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+Untuk performa, aset statis (`/spa/`, `/panel_theme/`, `/page_theme/`, `/uploads/`) boleh dilayani langsung oleh Nginx dari folder `public/`.
+
+### 11.4 Checklist produksi
+
+- `APP_ENV=production`, `APP_DEBUG=false`.
+- `APP_KEY` dan `JWT_SECRET` unik, >= 32 karakter, tidak di-commit.
+- HTTPS + `SESSION_SECURE=true`.
+- `CORS_ALLOWED_ORIGINS` hanya origin yang benar.
+- `CACHE_STORE=redis`, `SESSION_DRIVER=redis` untuk multi-node.
+- Pastikan ekstensi PHP `redis` terpasang (`ext-redis`).
+- Backup database sebelum `php webman sayagi:update` (perintah itu menimpa config sayagi).
+
+## 12. Testing dan quality gates
+
+| Gate | Perintah | Cakupan |
+|---|---|---|
+| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService` (issue/decode/secret) |
+| PHP smoke | `php vendor/bin/phpunit --testsuite Feature` | `/api/health`, 401, login + `/api/auth/me`, `/dashboard`, 404, PWA assets (butuh server) |
+| JS unit | `npm --prefix frontend run test` | `api.ts`, `storage.ts`, `pwa.ts` |
+| Tipe | `npm --prefix frontend run check` | `svelte-check` |
+| Lint | `composer lint` | Pint + ESLint |
+| Format | `npm --prefix frontend run format:check` | Prettier |
+| Build | `composer build` | Vite production build |
+| CI | `.github/workflows/ci.yml` | dua job: backend + frontend |
+
+Feature test otomatis skip jika `http://127.0.0.1:8989` tidak dapat dihubungi, dan test PWA skip bila `public/spa/` belum dibuild. Di CI, server dijalankan lebih dulu dan kredensial admin diberikan lewat `TEST_ADMIN_*`.
+
+## 13. Resep ekstensi
+
+### 13.0 Menentukan permukaan fitur
+
+Sebelum menulis kode, tentukan permukaannya:
+
+| Kebutuhan | Permukaan | Lokasi |
+|---|---|---|
+| Kelola user/role/setting/Redis | Panel admin | `#[RequirePrivilege]` di `app/view/overrides` atau controller sayagi |
+| Dashboard/profil pengguna versi web | Halaman sayagi | `app/pages/{slug}/` |
+| Alur pengguna mobile/offline | Aplikasi mobile (PWA) | `frontend/src/routes/` |
+| Data untuk mobile | API JSON | `app/controller/Api/` |
+
+Jangan menduplikasi fitur yang sama di dua permukaan tanpa alasan kuat (mis. mobile butuh versi
+ringkas dari halaman web).
+
+### 13.1 Menambah endpoint API
+
+1. Buat `app/controller/Api/ProductController.php`:
+
+   ```php
+   final class ProductController
+   {
+       public function index(Request $request)
+       {
+           $rows = Db::table('products')->get();
+           return ApiResponse::success($rows);
+       }
+   }
+   ```
+
+2. Daftarkan di `config/route.php`:
+
+   ```php
+   Route::get('/api/products', [ProductController::class, 'index']);
+   ```
+
+   Untuk endpoint terproteksi, masukkan ke group `/api` yang sudah memakai `ApiAuthMiddleware`.
+
+3. Validasi input dengan `RequestInput::all($request)`; jangan pernah mengembalikan `password`, `token`, `otp`, atau `session_id`.
+
+### 13.2 Menambah halaman Svelte
+
+1. Buat `frontend/src/routes/Products.svelte`.
+2. Import dan daftarkan di `frontend/src/App.svelte`:
+
+   ```ts
+   const routes = {
+     '/': Home,
+     '/login': Login,
+     '/dashboard': Dashboard,
+     '/products': Products,
+     '*': NotFound,
+   }
+   ```
+
+3. Navigasi dengan `use:link` atau `push('/products')`.
+4. Jalankan `npm --prefix frontend run check`.
+
+### 13.3 Menambah halaman publik Webman
+
+1. Buat folder `app/pages/products/`.
+2. Tambah `PageController.php`:
+
+   ```php
+   namespace app\pages\products;
+
+   use app\pages\BaseController;
+
+   class PageController extends BaseController
+   {
+       public function getData(Request $request): void
+       {
+           $this->data['items'] = Db::table('products')->get();
+       }
+   }
+   ```
+
+3. Tambah `template.php`; variabel `$items` tersedia karena `getData()` diekstrak oleh `pageView()`.
+4. Layout otomatis memakai `app/pages/_layouts/index.php`.
+
+### 13.4 Menambah migrasi aplikasi
+
+```bash
+php webman make:migration CreateProductsTable
+# edit database/migrations/*_create_products_table.php
+composer migrate:app
+```
+
+### 13.5 Menambah privilege panel
+
+1. Tambahkan definisi di `config/plugin/panel/privileges.yml` (format `feature.action`).
+2. Gunakan di controller panel:
+
+   ```php
+   #[RequirePrivilege('product.read')]
+   public function index(Request $request) { /* ... */ }
+   ```
+
+3. Untuk API, cek `is_super`/`rolePrivileges` di controller atau buat middleware khusus.
+
+### 13.6 Menambah menu panel
+
+Edit `config/plugin/panel/menu.yml`; setiap item bisa punya `privilege` yang memfilter tampilannya.
+
+### 13.7 Override view sayagi
+
+Salin file dari `vendor/yllumi/sayagi/src/app/view/...` ke:
+
+```text
+app/view/overrides/yllumi/sayagi/<path-yang-sama>.php
+```
+
+Helper `cell()`/`render()` milik sayagi akan memprioritaskan folder override ini.
+
+## 14. Keputusan arsitektur (ringkas)
+
+| Keputusan | Alasan | Konsekuensi |
+|---|---|---|
+| Panel sayagi dipertahankan untuk administrasi | Semua modul admin sudah ada; menulis ulang mahal | Satu mekanisme auth khusus admin (session) |
+| Halaman sayagi = dashboard pengguna web | Memakai session panel yang sama; SSR PHP untuk web/desktop | Fitur web perlu versi ringkas bila juga dibutuhkan di mobile |
+| Svelte = aplikasi mobile PWA | Mobile-first, installable, app shell offline, HMR cepat | Butuh JWT + CORS bila origin terpisah |
+| Tiga permukaan dengan peran tegas | Menghindari duplikasi dan UI yang tidak konsisten | Perlu disiplin menempatkan fitur (lihat §1.1 dan §13.0) |
+| Hash router | Tidak perlu rewrite server; aman di subpath `/spa/` | URL berisi `#/`; SEO terbatas |
+| Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
+| JWT + Phpass | Satu sumber user dengan panel; tidak perlu cookie lintas-origin | Logout stateless, belum ada revokasi |
+| `CACHE_STORE=file` default | Panel tetap jalan tanpa Redis | Cache tidak dibagi antar node |
+| `app/pages` sengaja minimal | Cukup untuk beranda + dashboard pengguna; menambah halaman itu mudah | Halaman web kaya harus ditambah manual |
+| Halaman statis Svelte dilayani Webman | Satu origin di produksi, CORS tidak wajib | Build harus dijalankan sebelum deploy |
+| Manifest PWA berekstensi `.json` | MIME map Workerman tidak memuat `webmanifest` | Nama file kurang konvensional, tetapi MIME benar |
+
+## 15. Batasan dan known issues
+
+1. **MySQL/MariaDB saja.** Migrasi sayagi memakai `engine`, `charset`, dan `ON DUPLICATE KEY UPDATE` yang spesifik MySQL. SQLite tidak didukung.
+2. **`sayagi:install` tidak dipanggil otomatis.** Boilerplate sudah membawa `app/pages` minimal dan `config/view.php` Raw. Menjalankan `sayagi:install` akan menawarkan template `basic`/`mobile` dan me-rename `IndexController` (tidak ada di project ini). Tidak diperlukan.
+3. **`sayagi:update` menimpa config.** Perintah itu menyalin ulang `config/plugin/yllumi/sayagi/*.php` dan `config/plugin/panel/settings/*.yml`. Commit/backup dulu.
+4. **Redis New Key modal (sayagi 0.6.6).** Ada ekspresi Alpine dengan escaping salah di `src/app/view/redis/index.php` yang memunculkan error `Invalid or unexpected token`. Bisa diperbaiki dengan override di `app/view/overrides/yllumi/sayagi/redis/index.php` bila diperlukan.
+5. **`initTheme.js` shim.** File kosong disediakan untuk menghilangkan 404/HTML-as-JS dari layout admin sayagi 0.6.6.
+6. **JWT belum bisa direvoke.** Logout hanya menghapus token di klien. Untuk produksi berisiko tinggi, tambahkan refresh token/denylist di Redis.
+7. **Tidak ada SSR untuk SPA.** Halaman web yang SEO-friendly harus memakai `app/pages` (PHP) atau menambahkan prerender.
+8. **Dua design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Tailwind/daisyUI) punya komponen berbeda; jangan campur.
+9. **Kompatibilitas versi.** Svelte 5 + Vite 8 + Vitest 5 + ESLint 10 membutuhkan Node 22+.
+10. **Service worker dan cache.** Setelah deploy, pengguna bisa memakai app shell lama sampai SW baru aktif. Naikkan versi `CACHE` di `sw.js` bila strategi berubah.
+11. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
+12. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.

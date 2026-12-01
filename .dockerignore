@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.env.docker
+vendor
+node_modules
+frontend/node_modules
+frontend/dist
+public/spa
+public/panel_theme
+public/page_theme
+runtime
+tests
+.github
+*.log
+.DS_Store

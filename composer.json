@@ -1,0 +1,133 @@
+{
+    "name": "yllumi/sayagi-svelte-boilerplate",
+    "type": "project",
+    "description": "Webman 2 + yllumi/sayagi + Svelte 5 starter project: PHP backend, sayagi admin panel, and a Vite/TypeScript SPA.",
+    "keywords": [
+        "webman",
+        "sayagi",
+        "svelte",
+        "vite",
+        "boilerplate",
+        "starter"
+    ],
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "yllumi",
+            "homepage": "https://github.com/yllumi"
+        }
+    ],
+    "support": {
+        "issues": "https://github.com/yllumi/sayagi-svelte-boilerplate/issues",
+        "source": "https://github.com/yllumi/sayagi-svelte-boilerplate"
+    },
+    "require": {
+        "ext-gd": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-pdo_mysql": "*",
+        "ext-redis": "*",
+        "monolog/monolog": "^2.0",
+        "php": ">=8.2",
+        "webman/console": "^2.3",
+        "webman/database": "^2.1",
+        "webman/redis": "^2.1",
+        "workerman/webman-framework": "^2.2",
+        "yllumi/sayagi": "^0.6.6"
+    },
+    "require-dev": {
+        "laravel/pint": "^1.18",
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "": "./",
+            "app\\": "./app",
+            "App\\": "./app"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "post-package-install": [
+            "support\\Plugin::install"
+        ],
+        "post-package-update": [
+            "support\\Plugin::update"
+        ],
+        "pre-package-uninstall": [
+            "support\\Plugin::uninstall"
+        ],
+        "post-create-project-cmd": [
+            "support\\Setup::postCreate"
+        ],
+        "setup": [
+            "support\\Setup::run"
+        ],
+        "dev": [
+            "support\\Dev::run"
+        ],
+        "serve": [
+            "@php start.php start"
+        ],
+        "build": [
+            "npm --prefix frontend run build"
+        ],
+        "migrate": [
+            "@php webman migrate -a"
+        ],
+        "seed": [
+            "@php webman db:seed SayagiInitSeeder sayagi"
+        ],
+        "migrate:app": [
+            "@php vendor/bin/phinx migrate --configuration=config/migration.php"
+        ],
+        "migrate:rollback:app": [
+            "@php vendor/bin/phinx rollback --configuration=config/migration.php"
+        ],
+        "seed:app": [
+            "@php vendor/bin/phinx seed:run --configuration=config/migration.php"
+        ],
+        "admin": [
+            "@php webman sayagi:user:create"
+        ],
+        "test": [
+            "@php vendor/bin/phpunit",
+            "npm --prefix frontend run test"
+        ],
+        "test:php": [
+            "@php vendor/bin/phpunit"
+        ],
+        "test:js": [
+            "npm --prefix frontend run test"
+        ],
+        "lint": [
+            "@php vendor/bin/pint --test",
+            "npm --prefix frontend run lint"
+        ],
+        "fix": [
+            "@php vendor/bin/pint",
+            "npm --prefix frontend run format"
+        ],
+        "check": [
+            "@php vendor/bin/pint --test",
+            "npm --prefix frontend run check"
+        ]
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true,
+            "yllumi/sayagi": true
+        },
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}
