@@ -33,6 +33,7 @@
         "webman/console": "^2.3",
         "webman/database": "^2.1",
         "webman/redis": "^2.1",
+        "webman/redis-queue": "^2.1",
         "webman/validation": "^2.2",
         "workerman/webman-framework": "^2.2",
         "yllumi/sayagi": "^0.6.6"

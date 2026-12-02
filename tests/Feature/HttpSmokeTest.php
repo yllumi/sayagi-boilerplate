@@ -63,6 +63,7 @@ final class HttpSmokeTest extends TestCase
         self::assertContains($ready->getStatusCode(), [200, 503]);
         self::assertArrayHasKey('checks', $payload['data']);
         self::assertArrayHasKey('database', $payload['data']['checks']);
+        self::assertArrayHasKey('queue', $payload['data']['checks']);
         self::assertNotSame('', $ready->getHeaderLine('X-Request-Id'));
     }
 

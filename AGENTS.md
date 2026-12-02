@@ -67,6 +67,9 @@ Place features accordingly:
 | Backup / restore drill | `scripts/backup.sh`, `scripts/verify-backup.sh` |
 | Create app migration | `php webman make:migration CreateXTable` |
 | Create validation rule set | `php webman make:validator XValidator` |
+| Create queue consumer | `php webman redis-queue:consumer MyJob` |
+| Push a demo queue job | `php webman queue:demo "Halo"` |
+| Queue counters | `php webman queue:stats demo` |
 | List routes | `php webman route:list` |
 | Docker dev stack | `cp .env.docker.example .env.docker && docker compose up -d --build` |
 
@@ -80,18 +83,20 @@ Always run the smallest relevant verification after a change, then the full gate
 app/command/                 console commands: error:catalog, maintenance:*, app:prune
 app/controller/Api/          JSON endpoints (Auth, Me, Health, Features, Audit, OpenAPI)
 app/exception/ValidationException.php  webman/validation -> SBZ-VALIDATION-001
+app/queue/redis/             redis-queue consumers (DemoJob)
 app/controller/              HealthController (/health, /health/ready), StatusController (/status)
 app/exception/Handler.php    JSON errors for /api/* + friendly HTML error page
 app/middleware/              Trace, CORS, Maintenance, JWT auth, asset 404 guard
 app/pages/                   web user pages: home, dashboard, notfound (sayagi PageRouter)
 app/service/                 JwtService, TokenService, AuditLogger, RateLimiter
-app/support/                 ErrorCode, ApiResponse, TraceContext, AppLog, Authorization, Encrypter
+app/support/                 ErrorCode, ApiResponse, TraceContext, AppLog, Authorization, Encrypter, Queue
 app/validation/              reusable webman/validation rule sets (AuthValidator)
 app/view/                    standalone error/status templates (no DB)
 config/                      Webman config; route.php owns /health, /status, /api and /spa
 config/features.php          feature flags
 config/ops.php               support contacts, maintenance, error webhook, retention
 config/security.php          login limits, superadmin role
+config/plugin/webman/redis-queue/  queue connection, consumer process, JSON log
 config/plugin/webman/validation/  validation exception; middleware registered in config/middleware.php
 config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
 config/plugin/yllumi/sayagi/ published sayagi config (user-editable, overwritten by sayagi:update)
@@ -115,6 +120,7 @@ Where to put things:
 - New admin feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`.
 - New table → `php webman make:migration` (writes to `database/migrations/`) + `composer migrate:app`.
 - New validation rule set → `app/validation/` via `php webman make:validator <Name>Validator`.
+- New queue consumer → `app/queue/redis/` via `php webman redis-queue:consumer <Name>`; enqueue with `app\support\Queue::push()`.
 - New user-facing error → `app/support/ErrorCode.php` + `php webman error:catalog`.
 - New sensitive action → `AuditLogger::record()` in `app/service/AuditLogger.php`.
 - New operational doc/runbook → `docs/` (see `docs/OPERATIONS.md` and `docs/DATA_MIGRATION.md`).
@@ -148,6 +154,15 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Keep the SPA installable as a PWA. `frontend/public/manifest.json` and `frontend/public/sw.js` are part of the deliverable; do not break their relative paths or the `/spa/` scope.
 - Do not precache `/api/*` in the service worker. Authenticated responses must stay out of the cache.
 - Keep the manifest extension `.json`; Workerman's MIME map has no `webmanifest` entry.
+
+### Recommended optional packages
+
+[docs/RECOMMENDED_PACKAGES.md](./docs/RECOMMENDED_PACKAGES.md) lists packages considered for future development: `webman/cache`, `webman/limiter`, `symfony/translation`, `webman/captcha`, `webman/event`, and `workerman/crontab`. They are intentionally **not** in `composer.json` `require`; some are only transitive dependencies of sayagi/Carbon.
+
+- Do not add them without a concrete feature that needs them.
+- If added, keep PHP 8.2 compatibility: `symfony/translation:^7.4` (v8 requires PHP 8.4+; v8.2 requires >= 8.4.1), and do not change `config.platform.php`.
+- Prefer Redis-backed drivers for cross-process features (`webman/limiter`), and use `webman/redis-queue` for durable/background work instead of events or crontab.
+- Update README/ARCHITECTURE/docs, map new exceptions to `ErrorCode`, and run the full gate.
 
 ### API rules
 
@@ -193,6 +208,9 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 
 - Controllers in `app/controller/Api/` are `final class`, no suffix beyond `Controller`.
 - Read input with `RequestInput::all($request)` (handles form + JSON) and validate with `webman/validation` (`app\validation\*Validator` or attributes).
+- Enqueue background work with `app\support\Queue::push($queue, $payload, $delay)` (synchronous, returns bool). Use `pushAsync()` only for non-critical, high-throughput jobs.
+- Queue jobs must be idempotent and must not contain passwords, tokens, or raw PII. Send IDs and re-read from the database.
+- Queue consumers implement `Webman\RedisQueue\Consumer`, set `$queue`/`$connection`, and live in `app/queue/redis/`. Log with `AppLog`; failures are retried by the package before landing in the failed queue.
 - Use `support\Db` for queries; `support\Request` gives `$request->user` and `$request->jwt` after `ApiAuthMiddleware`.
 - Put reusable logic in `app/service/` or `app/support/`, not in route closures.
 - Keep controllers thin: validate → rate limit → authorize → query → audit → return `ApiResponse`.
@@ -375,6 +393,8 @@ Before declaring a task complete:
 - [ ] `php vendor/bin/phpunit` passes (feature tests may skip if no server is running; start one if you changed API behaviour).
 - [ ] `php webman error:catalog --check` passes (run `error:catalog` first when adding/changing codes).
 - [ ] `POST /api/auth/login` with `{}` returns `422`, `SBZ-VALIDATION-001`, and `errors.username` + `errors.password`.
+- [ ] `php webman queue:demo "test"` succeeds and, with Webman running, `queue.demo.consumed` appears in the structured log.
+- [ ] `php webman queue:stats` reports waiting/delayed/failed counters; `/health/ready` includes a `queue` check.
 - [ ] An attribute-validated endpoint (`#[Validate]`) returns `422` + `SBZ-VALIDATION-001` (first message only).
 - [ ] `composer migrate:app` applies new app migrations locally (audit_logs, jwt_sessions).
 - [ ] `npm --prefix frontend run check` passes.
@@ -423,13 +443,16 @@ docker compose down -v
 15. **Attribute validation exposes only the first error.** `support\validation\ValidationException` is constructed with a single message. Use manual `fails()`/`errors()->toArray()` (as in `AuthController::login`) when the client needs per-field errors.
 16. **`trace_id` is static per worker process.** Fine for standard Workerman; move to `support\Context` if coroutines/parallel requests are introduced.
 17. **JSON logs by default.** `runtime/logs/webman-*.log` is JSON lines; set `LOG_JSON=false` for local readability.
-18. **Rate limiting fails open.** If the cache backend is down, login attempts are allowed and a warning is logged; monitor `rate_limiter.cache_failed`.
-19. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
-20. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
-21. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
-22. **Framework7 bundle size.** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
-23. **`Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
-24. **Do not add Tailwind/daisyUI back.** Framework7 ships its own reset and component CSS; mixing resets breaks the mobile layout.
+18. **Queue consumers run with Webman.** `php start.php start` / `composer dev` / the Docker entrypoint start `redis_consumer`; `queue:demo` only produces. On Windows run `php windows.php`.
+19. **`Queue::pushAsync()` is fire-and-forget.** It uses `Client::send()` and may lose messages on process restart; use `Queue::push()` for important jobs.
+20. **Failed queue is global.** `{redis-queue}-failed` (prefixed) holds failures from every queue; fix the job before re-queuing manually.
+21. **Rate limiting fails open.** If the cache backend is down, login attempts are allowed and a warning is logged; monitor `rate_limiter.cache_failed`.
+22. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
+23. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
+24. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
+25. **Framework7 bundle size.** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
+26. **`Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
+27. **Do not add Tailwind/daisyUI back.** Framework7 ships its own reset and component CSS; mixing resets breaks the mobile layout.
 
 ---
 
@@ -459,6 +482,7 @@ A change is done when:
 | `docs/ERROR_CODES.md` | Generated error catalog (source of truth: `ErrorCode.php`) | Indonesian |
 | `docs/OPERATIONS.md` | Environments, logging, backup/restore, incidents, maintenance | Indonesian |
 | `docs/DATA_MIGRATION.md` | Data migration playbook + versioning policy | Indonesian |
+| `docs/RECOMMENDED_PACKAGES.md` | Optional development packages not yet in `require` | Indonesian |
 | `docs/modules/` | Per-module user guides and troubleshooting | Indonesian |
 | `docs/openapi.json` | API contract (served at `/api/openapi.json`) | English |
 | `CLAUDE.md` | Claude Code pointer to AGENTS.md | English |

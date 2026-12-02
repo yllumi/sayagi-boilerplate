@@ -7,6 +7,16 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Added
 
+- Integrasi `webman/redis-queue` 2.1: producer `app\support\Queue.php`
+  (sinkron `push()` + async `pushAsync()`), consumer contoh
+  `app/queue/redis/DemoJob.php`, retry/failed queue, dan delayed job.
+- Command `queue:demo` (kirim job) dan `queue:stats` (waiting/delayed/failed),
+  serta generator consumer `php webman redis-queue:consumer`.
+- Check `queue` pada `/health/ready` dan log JSON terpisah untuk queue di
+  `runtime/logs/redis-queue/queue.log`.
+- Konfigurasi `REDIS_QUEUE_*` di `.env.example`, `.env.docker.example`, dan
+  `.env.staging.example`.
+
 - Integrasi `webman/validation` 2.2 (illuminate/validation): rule set reusable
   `app/validation/AuthValidator.php`, attribute `#[Validate]`/`#[Param]`, locale
   `id` bawaan, dan exception `app\exception\ValidationException` yang memetakan
@@ -20,6 +30,10 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
   Trace/CORS agar respons validasi tetap punya header CORS dan `trace_id`.
 - Aturan AGENTS/ARCHITECTURE diperbarui: `webman/validation` kini diizinkan dan
   menjadi standar validasi server-side.
+- Dokumentasi rekomendasi package pengembangan di
+  `docs/RECOMMENDED_PACKAGES.md`: `webman/cache`, `webman/limiter`,
+  `symfony/translation`, `webman/captcha`, `webman/event`, dan
+  `workerman/crontab` — belum ditambahkan ke `require` `composer.json`.
 
 ### Removed
 

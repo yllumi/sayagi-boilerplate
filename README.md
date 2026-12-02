@@ -33,9 +33,19 @@ Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first d
 - PWA: manifest, service worker (app shell + runtime cache terbatas, network-first untuk navigasi), ikon 192/512/maskable, theme-color light/dark.
 - Mobile-first: viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
 - Validasi server-side dengan **`webman/validation`** (illuminate/validation): rule set reusable di `app/validation/`, attribute `#[Validate]`/`#[Param]`, pesan Indonesia, dan error per field pada envelope API.
+- Background job dengan **`webman/redis-queue`**: producer sinkron/async, delayed job, retry otomatis, failed queue, consumer process, dan command demo (`queue:demo`) + statistik (`queue:stats`).
 - Pondasi produksi: katalog kode error `SBZ-*` (dokumen + tipe TypeScript digenerate), structured JSON logging dengan `trace_id`, health/readiness probe, halaman `/status`, audit log, rate limit login, rotasi & pencabutan sesi, feature flag, maintenance mode, dan skrip backup/uji restore.
 - PHPUnit, Vitest, Pint, PHPStan, ESLint, Prettier, `svelte-check`, GitHub Actions, dan Docker Compose.
 - `composer dev` menjalankan Webman + Vite sekaligus.
+
+## Rekomendasi package
+
+Package berikut dipertimbangkan untuk kebutuhan pengembangan dan **belum** masuk
+`require` `composer.json`: `webman/cache`, `webman/limiter`,
+`symfony/translation`, `webman/captcha`, `webman/event`, dan
+`workerman/crontab`. Status dependency transitif, constraint PHP 8.2, dan kapan
+sebaiknya dipakai dijelaskan di
+[docs/RECOMMENDED_PACKAGES.md](./docs/RECOMMENDED_PACKAGES.md).
 
 ## Persyaratan
 
@@ -117,6 +127,11 @@ Semua konfigurasi runtime ada di `.env`. Nilai penting:
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5473` | Origin yang boleh memanggil `/api/*` dari browser |
 | `DB_*` | MySQL lokal | Koneksi database |
 | `REDIS_*` | `127.0.0.1:6379` | Koneksi Redis |
+| `REDIS_QUEUE_DB` | `2` | Database Redis untuk queue (terpisah dari cache/session) |
+| `REDIS_QUEUE_PREFIX` | `sbz-queue-` | Prefix key queue |
+| `REDIS_QUEUE_CONSUMER_COUNT` | `2` | Jumlah proses consumer |
+| `REDIS_QUEUE_MAX_ATTEMPTS` | `5` | Percobaan konsumsi sebelum masuk failed queue |
+| `REDIS_QUEUE_RETRY_SECONDS` | `5` | Basis interval retry (1x, 2x, … detik) |
 | `CACHE_STORE` | `file` | `file` atau `redis` |
 | `SESSION_DRIVER` | `file` | `file`, `redis`, `redis_cluster` |
 | `APP_ENABLE_REGISTRATION` | `false` | Registrasi publik panel |
@@ -179,6 +194,9 @@ php webman error:catalog              # regenerate katalog error
 php webman maintenance:on|off|status  # mode pemeliharaan
 php webman app:prune --dry-run        # retensi sesi & audit
 php webman make:validator ProductValidator   # rule set validasi baru
+php webman redis-queue:consumer MyJob        # generate consumer di app/queue/redis
+php webman queue:demo "Halo"                 # kirim job demo ke Redis queue
+php webman queue:stats demo                  # waiting/delayed/failed counters
 scripts/healthcheck.sh                # probe readiness untuk monitor/cron
 ```
 
@@ -258,13 +276,15 @@ app/
 ├── middleware/            # Trace, CORS, Maintenance, JWT, asset guard
 ├── pages/                 # halaman web: beranda + dashboard pengguna
 ├── service/               # JwtService, TokenService, AuditLogger, RateLimiter
-├── support/               # ErrorCode, TraceContext, Authorization, Encrypter
+├── queue/redis/           # consumer webman/redis-queue (DemoJob)
+├── support/               # ErrorCode, TraceContext, Authorization, Encrypter, Queue
 └── view/                  # template error & status (mandiri, tanpa DB)
 config/
 ├── features.php           # feature flag
 ├── ops.php                # support, maintenance, error webhook, retensi
 ├── security.php           # batas login & superadmin role
 ├── plugin/panel/          # menu.yml, privileges.yml, settings/
+├── plugin/webman/         # validation + redis-queue config
 ├── plugin/yllumi/sayagi/  # config hasil publish sayagi
 ├── route.php              # /health, /status, /api/*, /spa/
 └── migration.php          # Phinx untuk migrasi aplikasi
@@ -288,6 +308,7 @@ composer stan          # PHPStan level 5 (app, support, config)
 composer check         # Pint --test + PHPStan + svelte-check
 composer errors:check  # katalog error sinkron dengan ErrorCode
 # Validasi: tests/Unit/AuthValidatorTest.php + tests/Unit/ValidationExceptionTest.php
+# Queue: tests/Unit/QueueTest.php + tests/Unit/DemoJobTest.php
 ```
 
 Test smoke HTTP mencakup `/api/health`, `/health`, `/health/ready`, `/status`,
@@ -369,6 +390,8 @@ Environment staging tersedia di `.env.staging.example`; lihat
 | Log sulit dibaca | Set `LOG_JSON=false` sementara, atau olah dengan `jq`. |
 | `/health/ready` 503 | Cek `checks` pada respons; biasanya DB/Redis/storage. |
 | `422` dengan `SBZ-VALIDATION-001` | Periksa `errors` per field; aturan ada di `app/validation/`. Pesan attribute validation hanya memuat error pertama. |
+| Job queue tidak diproses | Pastikan `php start.php start` (atau `composer dev`) berjalan; consumer hanya hidup bersama Webman. Di Windows jalankan `php windows.php`. Cek `php webman queue:stats`. |
+| Queue gagal terus / failed queue naik | Lihat `runtime/logs/redis-queue/queue.log` dan `runtime/logs/webman-*.log` (`queue.demo.failed`); periksa Redis DB `REDIS_QUEUE_DB`. |
 | Sesi tidak bisa dicabut | Jalankan `composer migrate:app` agar tabel `jwt_sessions` ada. |
 | Aplikasi terkunci maintenance | `php webman maintenance:status` lalu `maintenance:off`; cek juga `MAINTENANCE_MODE`. |
 | Error Alpine di modal **New Key** Redis | Bug upstream sayagi 0.6.6; lihat [ARCHITECTURE.md](./ARCHITECTURE.md) bagian known issues. |
@@ -379,6 +402,7 @@ Environment staging tersedia di `.env.staging.example`; lihat
 - **[docs/ERROR_CODES.md](./docs/ERROR_CODES.md)** — katalog kode error (digenerate).
 - **[docs/OPERATIONS.md](./docs/OPERATIONS.md)** — environment, logging, backup/restore, insiden, maintenance.
 - **[docs/DATA_MIGRATION.md](./docs/DATA_MIGRATION.md)** — playbook migrasi data & kebijakan versi.
+- **[docs/RECOMMENDED_PACKAGES.md](./docs/RECOMMENDED_PACKAGES.md)** — package pengembangan yang dipertimbangkan (belum masuk `require`).
 - **[docs/modules/](./docs/modules/)** — panduan per modul (mulai dari `auth.md`).
 - **[docs/openapi.json](./docs/openapi.json)** — kontrak API.
 - **[CHANGELOG.md](./CHANGELOG.md)** — riwayat rilis.

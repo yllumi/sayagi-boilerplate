@@ -263,3 +263,77 @@ php webman app:prune             # hapus sesi kedaluwarsa + audit lama
 
 Jadwalkan harian setelah backup. Environment variable:
 `AUDIT_RETENTION_DAYS`, `JWT_SESSION_RETENTION_DAYS`.
+
+---
+
+## 13. Queue (Redis)
+
+Aplikasi memakai `webman/redis-queue` untuk background job. Redis sudah menjadi
+dependency wajib, jadi tidak ada infrastruktur tambahan.
+
+### 13.1 Komponen
+
+| Komponen | Lokasi | Catatan |
+| --- | --- | --- |
+| Producer | `app/support/Queue.php` | `push()` sinkron (mengembalikan bool), `pushAsync()` fire-and-forget |
+| Consumer | `app/queue/redis/*.php` | Implementasi `Webman\RedisQueue\Consumer` (`DemoJob`) |
+| Proses consumer | `config/plugin/webman/redis-queue/process.php` | Jumlah proses: `REDIS_QUEUE_CONSUMER_COUNT` (default 2) |
+| Koneksi | `config/plugin/webman/redis-queue/redis.php` | `REDIS_QUEUE_DB` (default 2), prefix `sbz-queue-` |
+| Log queue | `runtime/logs/redis-queue/queue.log` | JSON, termasuk `trace_id` |
+| Log job | `runtime/logs/webman-*.log` | Event `queue.demo.consumed` / `queue.demo.failed` |
+
+Consumer hanya berjalan bersama Webman (`php start.php start`, `composer dev`,
+atau container). Command `queue:demo` hanya mengirim pesan.
+
+### 13.2 Perintah operasional
+
+```bash
+php webman queue:demo "Pesan uji"          # kirim job demo
+php webman queue:demo "Tertunda" --delay=60 # delayed 60 detik
+php webman queue:stats demo                # waiting/delayed/failed
+php webman redis-queue:consumer SendInvoice # buat consumer baru
+```
+
+### 13.3 Retry & failed queue
+
+- Exception di `consume()` memicu retry otomatis.
+- `REDIS_QUEUE_MAX_ATTEMPTS` (default 5) dan `REDIS_QUEUE_RETRY_SECONDS`
+  (default 5) mengatur jumlah/interval; interval bertambah 1x, 2x, 3x, …
+- Setelah habis, pesan masuk failed queue global `{redis-queue}-failed`
+  (dengan prefix `sbz-queue-`).
+- `onConsumeFailure()` pada consumer mencatat detail ke log terstruktur.
+- Job **wajib idempoten**: retry dapat terjadi setelah efek samping pertama.
+- Jangan menaruh password/token/PII di payload; kirim ID lalu baca ulang dari DB.
+
+Inspeksi manual (contoh memakai default `REDIS_QUEUE_DB=2` dan prefix
+`sbz-queue-`; sesuaikan bila env diubah):
+
+```bash
+redis-cli -n 2 --scan --pattern 'sbz-queue-*'
+redis-cli -n 2 LLEN 'sbz-queue-{redis-queue}-failed'
+redis-cli -n 2 LLEN 'sbz-queue-{redis-queue}-waitingdemo'
+```
+
+### 13.4 Monitoring yang disarankan
+
+| Sinyal | Sumber | Ambang |
+| --- | --- | --- |
+| Failed queue > 0 | `php webman queue:stats` / Redis | >= 1, alert |
+| Backlog waiting naik | `queue:stats` | > 100 atau tren naik 15 menit |
+| Consumer mati | proses `redis_consumer` / supervisor | alert saat restart |
+| Job lambat | log `queue.demo.consumed` + durasi | p95 > 30 detik |
+
+`/health/ready` memeriksa koneksi queue (ping Redis DB queue). Readiness tidak
+memastikan consumer hidup; gunakan process supervisor (systemd/Docker restart
+policy) untuk itu.
+
+### 13.5 Runbook singkat
+
+1. `php webman queue:stats <queue>` — cek waiting/delayed/failed.
+2. Jika failed > 0: baca `runtime/logs/redis-queue/queue.log` dan
+   `runtime/logs/webman-*.log` (event `*.failed`), perbaiki penyebab, lalu
+   kirim ulang job secara eksplisit dengan `Queue::push()` (jangan mengandalkan
+   retry otomatis yang sudah habis).
+3. Jika backlog naik: tambah `REDIS_QUEUE_CONSUMER_COUNT`, restart/reload Webman.
+4. Jika consumer tidak berjalan: pastikan `php start.php start`/`composer dev`
+   aktif (di Windows `php windows.php`), lalu cek `runtime/logs/workerman.log`.

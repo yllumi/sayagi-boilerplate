@@ -36,6 +36,8 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 	→ endpoint siap; panduan & contoh alert di [docs/OPERATIONS.md](./docs/OPERATIONS.md) §3. Isi kanal alert saat deploy.
 - [x] Audit log untuk aksi sensitif (login, perubahan data keuangan, hapus data, ubah permission)
 	→ `AuditLogger`, tabel `audit_logs`, `GET /api/audit-logs`; tambahkan `AuditLogger::record()` pada aksi bisnis baru
+- [x] Pemrosesan background dengan retry & failed queue
+	→ `webman/redis-queue`, `app/queue/redis/DemoJob.php`, `app/support/Queue.php`, `php webman queue:demo`, `php webman queue:stats`
 
 **3. Keamanan**
 - [x] Autentikasi & otorisasi konsisten (RBAC/permission per modul, bukan cek role manual di view)
@@ -141,6 +143,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 | Health & readiness | `GET /health`, `GET /health/ready`, `GET /status` |
 | Audit aksi sensitif | `AuditLogger::record()`, baca `GET /api/audit-logs` |
 | Rate limit & validasi | `RateLimiter`, `app/validation/AuthValidator.php` (webman/validation, contoh di ARCHITECTURE.md §13.9) |
+| Background job | `app/support/Queue.php`, `app/queue/redis/DemoJob.php`, `php webman queue:stats` |
 | Sesi & perangkat | `TokenService`, `docs/modules/auth.md` |
 | Backup & restore | `scripts/backup.sh`, `scripts/verify-backup.sh`, OPERATIONS §6 |
 | Feature flag | `config/features.php`, `GET /api/features` |
@@ -156,3 +159,4 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 - Target coverage minimum serta factory aplikasi.
 - Skrip migrasi data legacy (mapping, karantina, rekonsiliasi).
 - Budget/kuota alert untuk layanan berbayar.
+- Alert untuk failed queue (`queue:stats`) dan backlog consumer.

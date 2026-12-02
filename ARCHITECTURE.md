@@ -46,12 +46,19 @@ Prinsip yang dipegang:
 | Admin | `yllumi/sayagi` 0.6.x (Composer plugin) |
 | Auth API | `firebase/php-jwt` (HS256) |
 | Validasi | `webman/validation` 2.2 (illuminate/validation, locale `id`) |
+| Queue | `webman/redis-queue` 2.1 + `workerman/redis-queue` (Redis) |
 | Migrasi | `robmorgan/phinx` (via sayagi) |
 | Frontend | Svelte 5, Vite 8, TypeScript 5.9, **Framework7 9** (`framework7-svelte`), PWA (manifest + service worker) |
 | Styling | Framework7 (iOS/Material), `framework7-icons` |
 | Test | PHPUnit 11, Vitest 5 |
 | Lint | Pint, ESLint 10, Prettier 3, `svelte-check` |
 | Deploy | Docker Compose (dev), systemd/supervisor atau container (prod) |
+
+Package pengembangan yang **dipertimbangkan tetapi belum masuk `require`** —
+`webman/cache`, `webman/limiter`, `symfony/translation`, `webman/captcha`,
+`webman/event`, dan `workerman/crontab` — didokumentasikan di
+[docs/RECOMMENDED_PACKAGES.md](./docs/RECOMMENDED_PACKAGES.md), termasuk status
+transitif, constraint PHP 8.2, dan kapan sebaiknya ditambahkan.
 
 ## 3. Topologi
 
@@ -134,6 +141,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   │   ├── TokenService.php     # sesi perangkat, rotasi, revoke
 │   │   ├── AuditLogger.php      # audit_logs
 │   │   └── RateLimiter.php      # batas login/API via cache
+│   ├── queue/redis/             # consumer webman/redis-queue (DemoJob)
 │   ├── validation/              # rule set webman/validation (AuthValidator)
 │   ├── support/
 │   │   ├── ApiResponse.php      # envelope + fail(ErrorCode)
@@ -148,6 +156,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   │   ├── Maintenance.php      # flag maintenance
 │   │   ├── Feature.php          # feature flag
 │   │   ├── Encrypter.php        # AES-256-GCM
+│   │   ├── Queue.php            # producer webman/redis-queue
 │   │   ├── RequestInput.php     # form + JSON body
 │   │   ├── UserPresenter.php    # whitelist field user
 │   │   └── Log/TraceProcessor.php # metadata Monolog
@@ -171,6 +180,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   ├── view.php                 # handler Raw (wajib untuk sayagi)
 │   └── plugin/
 │       ├── panel/               # menu.yml, privileges.yml, settings/
+│       ├── webman/redis-queue/  # koneksi, consumer process, log JSON
 │       ├── webman/validation/   # exception kustom, middleware didaftarkan di config/middleware.php
 │       └── yllumi/sayagi/       # config hasil publish sayagi
 ├── database/
@@ -308,6 +318,16 @@ Header `X-Request-Id` selalu sama dengan `trace_id`.
 5. `MaintenanceMiddleware` memblokir semua path saat `MAINTENANCE_MODE=true` atau `runtime/maintenance.json` ada, kecuali `/health`, `/health/ready`, `/status`, dan `MAINTENANCE_ALLOW_IPS`.
 6. `php webman maintenance:on|off|status` mengelola flag berkas; `php webman app:prune` membersihkan sesi/audit lama.
 
+### 5.7 Redis queue (`webman/redis-queue`)
+
+1. Producer memanggil `app\support\Queue::push($queue, $payload, $delay)` (sinkron, mengembalikan bool) atau `pushAsync()` (fire-and-forget, hanya di runtime Workerman).
+2. Pesan disimpan di Redis DB `REDIS_QUEUE_DB` (default `2`) dengan prefix `REDIS_QUEUE_PREFIX` (default `sbz-queue-`).
+3. Proses `redis_consumer` (`Webman\RedisQueue\Process\Consumer`) memindai `app/queue/redis/` dan berlangganan queue sesuai properti `$queue`/`$connection` pada class consumer.
+4. Consumer (`DemoJob`) memanggil `consume($data)`; exception memicu retry otomatis (`max_attempts`, `retry_seconds`) dan setelah habis masuk failed queue `{redis-queue}-failed`.
+5. `onConsumeFailure()` mencatat kegagalan ke log terstruktur.
+6. `/health/ready` menambahkan check `queue` (ping koneksi queue) selain `redis`.
+7. `php webman queue:demo` dan `queue:stats` tersedia untuk smoke test/operasional.
+
 ## 6. Autentikasi dan otorisasi
 
 ### 6.1 Dua mekanisme, satu sumber user
@@ -380,6 +400,7 @@ Payload yang diterbitkan `JwtService::issue()`:
   - `audit_logs` — jejak aksi sensitif (login/logout/sesi/baca audit), metadata JSON, `trace_id`.
   - `jwt_sessions` — sesi per perangkat (jti unik, IP, user agent, expiry, revoked_at).
 - Retensi: `php webman app:prune` menghapus sesi kedaluwarsa (`JWT_SESSION_RETENTION_DAYS`) dan audit lama (`AUDIT_RETENTION_DAYS`).
+- Queue memakai Redis DB terpisah (`REDIS_QUEUE_DB`, default `2`) dengan prefix `REDIS_QUEUE_PREFIX`; data queue tidak disimpan di MySQL.
 - Backup/restore: `scripts/backup.sh`, `scripts/restore.sh`, `scripts/verify-backup.sh`; kebijakan lengkap di [docs/OPERATIONS.md](./docs/OPERATIONS.md).
 - Cache default `file` (`CACHE_STORE=file`) agar panel tetap berfungsi tanpa Redis. Ubah ke `redis` untuk produksi multi-node.
 - Session default `file`; ubah `SESSION_DRIVER=redis` untuk deployment multi-node.
@@ -402,6 +423,7 @@ Kelompok variabel:
 - **Feature flag**: `FEATURE_REGISTRATION`, `FEATURE_AUDIT_LOG`, `FEATURE_STATUS_PAGE`, `FEATURE_API_DOCS`.
 - **Keamanan**: `SUPER_ROLE_ID`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_DECAY_SECONDS`, `LOGIN_IP_MAX_ATTEMPTS`.
 - **Retensi**: `AUDIT_RETENTION_DAYS`, `JWT_SESSION_RETENTION_DAYS`.
+- **Queue**: `REDIS_QUEUE_DB`, `REDIS_QUEUE_PREFIX`, `REDIS_QUEUE_CONSUMER_COUNT`, `REDIS_QUEUE_MAX_ATTEMPTS`, `REDIS_QUEUE_RETRY_SECONDS`, `REDIS_QUEUE_POOL_MAX`, `REDIS_QUEUE_POOL_MIN`.
 - **Setup admin**: `ADMIN_NAME`, `ADMIN_USERNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
 Environment staging memakai `.env.staging.example`. Pemisahan local/staging/production
@@ -542,7 +564,7 @@ Untuk performa, aset statis (`/spa/`, `/panel_theme/`, `/page_theme/`, `/uploads
 
 | Gate | Perintah | Cakupan |
 |---|---|---|
-| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService`, `AuthValidator` (webman/validation), `ValidationException`, `Encrypter`, `TraceContext`, katalog `ErrorCode` |
+| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService`, `AuthValidator`, `ValidationException`, `Queue`, `DemoJob`, `Encrypter`, `TraceContext`, katalog `ErrorCode` |
 | PHP smoke | `php vendor/bin/phpunit --testsuite Feature` | `/api/health`, `/health`, `/health/ready`, `/status`, kode error 401/404/422, login + `/api/auth/me`, `/dashboard`, PWA assets (butuh server) |
 | JS unit | `npm --prefix frontend run test` | `api.ts`, `errors.ts`, `storage.ts`, `pwa.ts`, `features.ts` |
 | Tipe | `npm --prefix frontend run check` | `svelte-check` |
@@ -776,6 +798,38 @@ public function store(Request $request)
 - Kegagalan melempar `app\exception\ValidationException` → `SBZ-VALIDATION-001`.
 - Exception hanya membawa pesan pertama; untuk `errors` per field gunakan validasi manual dengan `fails()`/`errors()->toArray()`.
 
+### 13.12 Menambah job queue
+
+```bash
+php webman redis-queue:consumer SendInvoice
+# menghasilkan app/queue/redis/SendInvoice.php
+```
+
+```php
+final class SendInvoice implements Consumer
+{
+    public string $queue = 'send-invoice';
+    public string $connection = 'default';
+
+    public function consume($data): void
+    {
+        // idempoten: aman dijalankan ulang
+    }
+}
+```
+
+Producer dari controller/service:
+
+```php
+use app\support\Queue;
+
+Queue::push('send-invoice', ['invoice_id' => $id], 30); // delay 30 detik
+```
+
+- Jangan menaruh password/token/PII mentah di payload; kirim ID dan baca ulang dari DB.
+- Job harus idempoten karena retry bisa terjadi.
+- Naikkan `REDIS_QUEUE_CONSUMER_COUNT` bila backlog; pantau `php webman queue:stats`.
+
 ## 14. Keputusan arsitektur (ringkas)
 
 | Keputusan | Alasan | Konsekuensi |
@@ -788,6 +842,7 @@ public function store(Request $request)
 | Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
 | JWT + Phpass + `jwt_sessions` | Satu sumber user dengan panel; token bisa dicabut per perangkat | Setiap request terautentikasi membaca tabel sesi (murah, terindeks `jti`) |
 | Kode error terpusat + katalog digenerate | Pesan konsisten, support bisa menelusuri `SBZ-*`, frontend/backend tidak drift | Wajib menjalankan `error:catalog` setiap menambah kode |
+| `webman/redis-queue` untuk background job | Retry/failed queue/delayed job tanpa infrastruktur tambahan; Redis sudah wajib | Job tidak boleh mengandalkan exactly-once; consumer harus idempoten |
 | `webman/validation` + rule set reusable | Aturan validasi standar (illuminate), pesan `id` bawaan, attribute `#[Validate]`/`#[Param]` | Exception attribute hanya membawa error pertama; validasi manual dipakai untuk error per field |
 | Log JSON + `trace_id` | Korelasi lintas layer dan siap dikirim ke collector | Log mentah kurang ramah dibaca manusia (`LOG_JSON=false` untuk lokal) |
 | `CACHE_STORE=file` default | Panel tetap jalan tanpa Redis | Cache tidak dibagi antar node |
@@ -820,3 +875,7 @@ public function store(Request $request)
 16. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
 17. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
 18. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.
+
+19. **Consumer hanya berjalan bersama Webman.** `php start.php start` / `composer dev` / Docker entrypoint menjalankan proses `redis_consumer`; CLI satu-off (`queue:demo`) hanya mengirim pesan. Di Windows gunakan `php windows.php`.
+20. **Gunakan `Queue::push()` untuk job penting.** `pushAsync()` memakai `Client::send()` (fire-and-forget) dan bisa kehilangan pesan bila proses restart sebelum tersinkron ke Redis.
+21. **Failed queue bersifat global.** Key `{redis-queue}-failed` (dengan prefix) menampung semua queue; retry otomatis mengikuti `max_attempts`/`retry_seconds`. Job yang terus gagal harus diperbaiki dulu sebelum di-requeue manual.

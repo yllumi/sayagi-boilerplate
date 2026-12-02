@@ -7,6 +7,7 @@ namespace app\support;
 use support\Db;
 use support\Redis;
 use Throwable;
+use Webman\RedisQueue\Redis as RedisQueue;
 
 /**
  * Dependency probes shared by /health, /health/ready, /api/health and /status.
@@ -26,6 +27,7 @@ final class HealthChecks
         if ($deep) {
             $checks['database'] = self::database();
             $checks['redis'] = self::redis();
+            $checks['queue'] = self::queue();
             $checks['storage'] = self::storage();
 
             if (function_exists('config') && (bool) config('ops.health_disk_threshold', true)) {
@@ -56,6 +58,17 @@ final class HealthChecks
     {
         try {
             Redis::connection()->client()->ping();
+
+            return 'ok';
+        } catch (Throwable) {
+            return 'error';
+        }
+    }
+
+    public static function queue(): string
+    {
+        try {
+            RedisQueue::connection()->ping();
 
             return 'ok';
         } catch (Throwable) {
