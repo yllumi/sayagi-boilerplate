@@ -11,31 +11,40 @@ If a request conflicts with this file, ask the user before proceeding.
 - **Name:** `yllumi/sayagi-svelte-boilerplate`
 - **Purpose:** reusable starter for new Webman applications with the sayagi admin panel and a Svelte SPA.
 - **Backend:** PHP >= 8.2, Webman 2.2, Workerman 5.
-- **Admin:** `yllumi/sayagi` 0.6.x (PHP + Bootstrap/Alpine, session auth).
+- **Admin:** `yllumi/sayagi` 0.7.x (PHP + Bootstrap/Alpine, session auth, headless CMS + REST API).
 - **Frontend:** Svelte 5 + TypeScript + Vite 8 + **Framework7 9** (`framework7-svelte`) for a mobile-first PWA, hash routing (`#!/`) via the Framework7 router.
 - **Database:** MySQL 8 / MariaDB only. Redis is required for the sayagi Redis browser and optional for cache/session.
 - **Ports (dev):** Webman `:8989`, Vite `:5473`.
-- **URLs:** public PHP pages `/`, admin `/panel`, JSON API `/api/*`, SPA `/spa/` (hash routes like `/spa/#!/login/`), probes `/health` + `/health/ready`, status page `/status`.
+- **URLs:** sayagi pages `/`, admin `/panel` (+ CMS `/panel/cms`), JSON API `/api/*`, CMS REST API `/api/v1/*`, SPA `/spa/` (hash routes like `/spa/#!/login/`), probes `/health` + `/health/ready`, status page `/status`.
 - **Package manager:** Composer (backend), npm (frontend). Node 22+.
 - **Canonical docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) (Indonesian), [README.md](./README.md) (Indonesian).
 
 Do not introduce a second framework, a second auth system, a template engine, or a different CSS framework.
 
-### Feature allocation (contract)
+### Feature surfaces (not fixed roles)
 
-| Surface | Purpose | Location | URL | Auth |
+The boilerplate ships three feature surfaces. They can be used independently or together, and they are
+not pre-assigned to a role or device:
+
+| Surface | Capability | Location | URL | Default auth |
 |---|---|---|---|---|
-| **Admin panel** | Administration: users, roles, privileges, menu, settings, Redis, email | `vendor/yllumi/sayagi` | `/panel` | Session + Phpass |
-| **Sayagi pages** | End-user dashboard for web/desktop (PHP, SSR) | `app/pages/` | `/`, `/dashboard` | Panel session |
-| **Svelte** | Mobile application (PWA), installable, mobile-first | `frontend/` → `public/spa/` | `/spa/` | JWT |
+| **Sayagi panel** | Backoffice: CRUD, datatable, headless CMS (schema builder + REST API), menu, privileges, settings, Redis, email | `vendor/yllumi/sayagi`, plugin admin controllers in `plugin/*/app/controller/admin/` | `/panel`, plugin routes such as `/app/<feature>` | Session + Phpass |
+| **Sayagi pages** | PHP/SSR pages: public pages, landing, dashboard, forms, reports, desktop UI | `app/pages/` or `plugin/*/app/` | any path (`/`, `/dashboard`, `/todo`) | As needed (panel session or public) |
+| **Svelte** | Installable SPA/PWA: mobile-first, offline shell, also usable for desktop UI | `frontend/` → `public/spa/` | `/spa/` | As needed (JWT or public) |
+
+At project kickoff, **ask the user which surfaces the project will use** before placing features:
+sayagi panel, sayagi pages, Svelte, or a combination. Do not infer the allocation from the surface
+name.
 
 Place features accordingly:
 
-- Anything that **manages other people's data** belongs in `/panel`, never in the SPA.
-- **Web/desktop user features** go to `app/pages/` and may read the panel session.
-- **Mobile/offline user features** go to `frontend/` and talk only to the JSON API.
+- **New features**: create an app plugin in `plugin/<name>/` first (see `plugin/todo/`), then add only
+  the routes/controllers/views for the surfaces the project selected.
+- Use `#[RequirePrivilege]` / `Authorization::requirePrivilege()` for privileged features on any
+  surface, including the Svelte client's API.
 - Do not duplicate a feature across surfaces without a stated reason (e.g. a compact mobile variant).
-- Never expose admin-only endpoints to the mobile client just because both share the users table.
+- Never expose management endpoints without authorization just because the panel and SPA share the
+  users table.
 
 ---
 
@@ -48,6 +57,9 @@ Place features accordingly:
 | Webman only | `composer serve` |
 | Build SPA to `public/spa/` | `composer build` |
 | Migrate sayagi + plugins | `composer migrate` |
+| Migrate sayagi only (incl. CMS tables) | `php webman migrate sayagi` |
+| Sayagi DB install + first admin | `php webman sayagi:install-admin` |
+| Publish sayagi starter pages | `php webman sayagi:publish-template [basic\|mobile]` |
 | Seed sayagi roles | `composer seed` |
 | Migrate app tables | `composer migrate:app` |
 | Seed app tables | `composer seed:app` |
@@ -86,8 +98,8 @@ app/exception/ValidationException.php  webman/validation -> SBZ-VALIDATION-001
 app/queue/redis/             redis-queue consumers (DemoJob)
 app/controller/              HealthController (/health, /health/ready), StatusController (/status)
 app/exception/Handler.php    JSON errors for /api/* + friendly HTML error page
-app/middleware/              Trace, CORS, Maintenance, JWT auth, asset 404 guard
-app/pages/                   web user pages: home, dashboard, notfound (sayagi PageRouter)
+app/middleware/              Trace, CORS, Maintenance, API 404, JWT auth, asset 404 guard
+app/pages/                   sayagi pages: home, dashboard, todo, notfound (sayagi PageRouter)
 app/service/                 JwtService, TokenService, AuditLogger, RateLimiter
 app/support/                 ErrorCode, ApiResponse, TraceContext, AppLog, Authorization, Encrypter, Queue
 app/validation/              reusable webman/validation rule sets (AuthValidator)
@@ -99,12 +111,13 @@ config/security.php          login limits, superadmin role
 config/plugin/webman/redis-queue/  queue connection, consumer process, JSON log
 config/plugin/webman/validation/  validation exception; middleware registered in config/middleware.php
 config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
-config/plugin/yllumi/sayagi/ published sayagi config (user-editable, overwritten by sayagi:update)
+config/plugin/yllumi/sayagi/ published sayagi config incl. tables + CMS (user-editable, overwritten by sayagi:update)
 database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
 docs/                        ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
-frontend/src/                Svelte app (lib + routes) for the mobile PWA
+frontend/src/                Svelte app (lib + routes) for the SPA/PWA
 frontend/public/             PWA manifest, service worker, icons
 frontend/tests/              Vitest
+plugin/todo/                 sample feature plugin (admin + API + migration + view)
 public/spa/                  generated SPA build (gitignored)
 public/panel_theme|page_theme/ generated sayagi assets (gitignored)
 scripts/                     backup.sh, restore.sh, verify-backup.sh, healthcheck.sh
@@ -114,10 +127,11 @@ tests/                       PHPUnit unit + feature
 
 Where to put things:
 
-- New JSON endpoint → `app/controller/Api/` + `config/route.php`.
-- New mobile/SPA feature → `frontend/src/routes/` + route map in `frontend/src/App.svelte`.
-- New web user page → `app/pages/{slug}/PageController.php` + `template.php` + layout in `app/pages/_layouts/index.php`.
-- New admin feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`.
+- New feature → `plugin/<name>/` (see `plugin/todo/`); add only the surface routes the project selected.
+- New JSON endpoint → `plugin/<name>/app/controller/api/` or `app/controller/Api/` + `config/route.php`.
+- New Svelte page/flow → `frontend/src/routes/` + route map in `frontend/src/App.svelte`.
+- New sayagi page → `app/pages/{slug}/PageController.php` + `template.php` + layout in `app/pages/_layouts/index.php`, or a plugin view/controller.
+- New panel feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`, or a plugin admin controller extending `AdminController`.
 - New table → `php webman make:migration` (writes to `database/migrations/`) + `composer migrate:app`.
 - New validation rule set → `app/validation/` via `php webman make:validator <Name>Validator`.
 - New queue consumer → `app/queue/redis/` via `php webman redis-queue:consumer <Name>`; enqueue with `app\support\Queue::push()`.
@@ -139,7 +153,7 @@ Where to put things:
 - `runtime/**` — logs, sessions, cache.
 - `.env`, `.env.docker` — secrets; only `.env.example` / `.env.docker.example` are committed.
 
-The only exception is the committed shim `public/panel_theme/static/js/initTheme.js`, which works around a missing file in sayagi 0.6.6. Do not delete it.
+`public/panel_theme/**` and `public/page_theme/**` are entirely generated; do not commit anything there.
 
 ### Stack constraints
 
@@ -170,7 +184,8 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Every user-facing error needs a case in `app/support/ErrorCode.php`. Run `php webman error:catalog` after adding one and commit the generated docs/TS.
 - Do not expose internal messages, stack traces, SQL, or query parameters to clients. `APP_DEBUG=false` must only show `SBZ-SYS-001` + `trace_id`; details go to the log.
 - `BusinessException` messages are logged but not returned. For a user-safe business message, pass it explicitly to `ApiResponse::fail()` and add/choose the appropriate `ErrorCode`.
-- Protected endpoints must be inside the `/api` route group with `ApiAuthMiddleware`, or explicitly use the middleware.
+- Protected endpoints must be inside the `/api` route group with `ApiAuthMiddleware`, or explicitly use the middleware (including routes declared in `plugin/<name>/config/route.php`).
+- The sayagi CMS API lives at `/api/v1/*` and uses `CmsApiMiddleware` + per-client API keys. Unknown `/api/*` paths are handled by `ApiNotFoundMiddleware`; do not add a catch-all `/api/{path}` route because it would shadow plugin/CMS routes.
 - Never expose `password`, `token`, `otp`, `session_id`, `cdn_token`, or raw DB rows containing them. Use `UserPresenter` or an explicit whitelist.
 - Validate input on the server with `webman/validation`: reusable rule sets in `app/validation/` (see `AuthValidator`), or `#[Validate]`/`#[Param]` attributes. For the API contract return `422` with `SBZ-VALIDATION-001` and per-field `errors` (use `fails()` + `errors()->toArray()`; attribute validation only exposes the first message). Return `401` for auth, `403` for inactive/forbidden, `404` for missing resources, `429` for rate limits, `503` for unavailable dependencies.
 - Privileged endpoints must call `Authorization::requirePrivilege($request->user, 'feature.action')`; superadmin is the documented `SUPER_ROLE_ID` role and must be audited.
@@ -179,10 +194,12 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Keep JWT claims stable: `sub`, `name`, `username`, `email`, `role_id`. Do not put secrets or privileges in the token.
 - Do not weaken `JwtService` secret validation (minimum 32 characters).
 - CORS is allowlist-based via `CORS_ALLOWED_ORIGINS`. Do not change it to `*` by default, and do not add `Access-Control-Allow-Credentials: true` with a wildcard origin.
+- The CMS API has its own CORS setting (`config/plugin/yllumi/sayagi/app.php` → `cms.cors_origin`, vendor default `*`). Restrict it to trusted origins in production.
 
 ### Database rules
 
-- Always use `panelTable('users'|'user_profile'|'roles'|'role_privileges')` for sayagi tables. Never hardcode `mein_*`.
+- Always use `panelTable('users'|'user_profile'|'roles'|'role_privileges'|'cms_collections'|'cms_fields'|'cms_api_keys')` for sayagi tables. Never hardcode `mein_*`.
+- Manage CMS schema through `/panel/cms` (Schema Builder). Do not hand-edit `cms_*` tables; the CMS migration is applied with `php webman migrate sayagi`.
 - Sayagi migrations: `php webman migrate -a`. App migrations: `composer migrate:app`.
 - Keep `audit_logs` and `jwt_sessions` migrations reversible; they are app tables created by `composer migrate:app`.
 - Migrations must be reversible where practical (`up()` + `down()`).
@@ -214,10 +231,12 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - Use `support\Db` for queries; `support\Request` gives `$request->user` and `$request->jwt` after `ApiAuthMiddleware`.
 - Put reusable logic in `app/service/` or `app/support/`, not in route closures.
 - Keep controllers thin: validate → rate limit → authorize → query → audit → return `ApiResponse`.
-- Route definitions live in `config/route.php`. Explicit routes win over sayagi's `Route::fallback`.
+- Route definitions live in `config/route.php` or `plugin/<name>/config/route.php`. Explicit routes win over sayagi's `Route::fallback`.
 - The API error handler is `app\exception\Handler`; it returns JSON for `/api/*` and a friendly HTML page (with `SBZ-*` + trace id) otherwise.
-- Middleware order matters: `TraceMiddleware` → `CorsMiddleware` → `MaintenanceMiddleware` → `AssetNotFoundMiddleware`.
+- Keep both `''` and `'@'` entries in `config/exception.php`. The `'@'` entry makes plugins without their own exception config fall back to `app\exception\Handler` instead of Workerman's HTML error output.
+- Middleware order matters: `TraceMiddleware` → `CorsMiddleware` → `MaintenanceMiddleware` → `ApiNotFoundMiddleware` → `AssetNotFoundMiddleware`.
 - `AssetNotFoundMiddleware` must stay registered. It prevents the sayagi fallback from returning an HTML page with status 200 for missing `.js`/`.css` files.
+- `ApiNotFoundMiddleware` must stay registered before `AssetNotFoundMiddleware`. It returns JSON `404`/`405` for unknown `/api/*` paths instead of sayagi's HTML page fallback.
 - `CorsMiddleware` must stay registered before the asset guard. It only acts on `/api/*`.
 - Log with `AppLog::event($level, 'event.name', $context)`; never log secrets or raw bodies. `trace_id` is injected automatically.
 - Use `support\Env` in config files; it reads values loaded by phpdotenv.
@@ -316,14 +335,46 @@ Route::group('/api', function () {
 
 ### Decide the surface first
 
-| Need | Surface | Where |
-|---|---|---|
-| Manage users/roles/settings/Redis | Admin panel | Sayagi controller + `#[RequirePrivilege]` |
-| Web/desktop user dashboard or profile | Sayagi page | `app/pages/{slug}/` |
-| Mobile/offline user flow | Mobile PWA | `frontend/src/routes/` |
-| Data consumed by the mobile app | JSON API | `app/controller/Api/` |
+At project kickoff, ask which surfaces are in use. Then map each feature to one or more chosen
+surfaces:
 
-### Add a Svelte page (mobile PWA)
+| Need | Available surface (if selected) | Where |
+|---|---|---|
+| Simple collection/CRUD with API | Sayagi panel CMS | `/panel/cms` schema builder → `/api/v1/{slug}` |
+| Backoffice/CRUD/datatable | Sayagi panel | Plugin admin controller + `#[RequirePrivilege]` |
+| Public page, form, report, desktop UI | Sayagi page | `app/pages/{slug}/` or plugin view/controller |
+| SPA/mobile/offline/interactive flow | Svelte PWA | `frontend/src/routes/` |
+| Data for Svelte or other clients | JSON API | `plugin/<name>/app/controller/api/` or `app/controller/Api/` |
+
+### Add a feature plugin (recommended)
+
+Start every new feature as `plugin/<name>/`; copy the structure of `plugin/todo/`.
+
+```text
+plugin/<name>/
+├── config/app.php           # enable + version
+├── config/route.php         # register only the surfaces the project selected
+├── config/middleware.php    # keep empty when the plugin also exposes public routes
+├── app/controller/admin/    # extends Yllumi\Sayagi\app\controller\AdminController
+├── app/controller/api/      # JSON controller
+├── app/model/
+├── app/service/             # shared business logic
+├── app/view/admin/<name>/   # panel view
+└── database/migrations/     # Phinx migration
+```
+
+1. Create the plugin skeleton and the shared service/model code.
+2. Register routes in `plugin/<name>/config/route.php` (e.g. `/app/<name>` for panel, `/api/<name>`
+   for JSON).
+3. Run `php webman migrate <name>` or `composer migrate`.
+4. Gate panel/API actions with `#[RequirePrivilege]` / `Authorization::requirePrivilege()`.
+5. If the feature also uses sayagi pages, add `app/pages/<name>/` consuming the plugin API/service.
+   If it uses Svelte, add `frontend/src/routes/` and call the API through `src/lib/api.ts`.
+6. Verify with `php webman route:list` and the real surface route.
+
+Reference implementation: `plugin/todo/` plus `app/pages/todo/`.
+
+### Add a Svelte page (SPA/PWA)
 
 1. Create `frontend/src/routes/Products.svelte`:
 
@@ -372,11 +423,11 @@ composer migrate:app
 2. Use `#[RequirePrivilege('product.read')]` on a sayagi panel controller.
 3. For API endpoints, call `Authorization::requirePrivilege($request->user, 'product.read')`; superadmin (`SUPER_ROLE_ID`) is allowed implicitly and must be audited.
 
-### Add a web user page (sayagi page)
+### Add a sayagi page
 
-Create `app/pages/products/PageController.php` extending `app\pages\BaseController`, add `template.php`, and optionally `getData(Request $request)` to populate `$this->data`.
+Create `app/pages/products/PageController.php` extending `app\pages\BaseController`, add `template.php`, and optionally `getData(Request $request)` to populate `$this->data`. The page may be public, use the panel session, or call a plugin API/service depending on the selected surfaces.
 
-`/dashboard` is the reference implementation: it reads `session('user')` (set by the panel login) so a user signed in at `/panel` is recognised without a second login. Reuse that pattern for other authenticated web pages, or add an explicit guard if the page diverges from panel auth.
+`/dashboard` is the reference implementation for a session-backed page: it reads `session('user')` (set by the panel login) so a user signed in at `/panel` is recognised without a second login. `/todo` shows a page that consumes a plugin API. Reuse the pattern that fits the feature, or add an explicit guard if the page diverges from panel auth.
 
 ### Override a sayagi view
 
@@ -397,6 +448,9 @@ Before declaring a task complete:
 - [ ] `php webman queue:stats` reports waiting/delayed/failed counters; `/health/ready` includes a `queue` check.
 - [ ] An attribute-validated endpoint (`#[Validate]`) returns `422` + `SBZ-VALIDATION-001` (first message only).
 - [ ] `composer migrate:app` applies new app migrations locally (audit_logs, jwt_sessions).
+- [ ] `php webman migrate sayagi` applies the CMS migrations and `php webman route:list` lists `/api/v1/*` without a `BadRouteException`.
+- [ ] `curl http://127.0.0.1:8989/api/v1/openapi.json` returns a JSON OpenAPI document.
+- [ ] `/panel/cms` loads for a superadmin, and `/panel/cms/apikey` can issue a key.
 - [ ] `npm --prefix frontend run check` passes.
 - [ ] `npm --prefix frontend run lint` passes.
 - [ ] `npm --prefix frontend run format:check` passes.
@@ -407,6 +461,7 @@ Before declaring a task complete:
 - [ ] `curl http://127.0.0.1:8989/health/ready` returns `status: ok` (or a documented degraded reason).
 - [ ] `curl http://127.0.0.1:8989/api/health?deep=1` returns a health payload.
 - [ ] `curl -i http://127.0.0.1:8989/api/auth/me` returns `401`, `SBZ-AUTH-004`, and `X-Request-Id`.
+- [ ] `curl -i http://127.0.0.1:8989/api/unknown` returns JSON `404` + `SBZ-API-001` (not sayagi's HTML page).
 - [ ] Panel `/panel` loads without new JS errors (open DevTools console).
 - [ ] `/dashboard` renders logged-out and logged-in states correctly.
 - [ ] `/spa/` loads, registers the service worker in a production build, and `manifest.json` is served as JSON.
@@ -428,14 +483,14 @@ docker compose down -v
 
 1. **`/app/*` is reserved by Webman** for app-plugin public files. Never mount the SPA there.
 2. **Sayagi's PageRouter fallback returns HTML with status 200** for unknown paths. `AssetNotFoundMiddleware` turns missing file-like requests into 404. Keep it.
-3. **`initTheme.js` shim.** Sayagi 0.6.6's admin layout references a file the package does not ship. The committed shim prevents an HTML-as-JS error.
+3. **Sayagi 0.7 CMS routes.** `composer update` does not republish `config/plugin/yllumi/sayagi/route.php`; merge the CMS block and run `php webman migrate sayagi`. Keep `ApiNotFoundMiddleware` registered and do not add a catch-all `/api/{path}` route, which would shadow plugin/CMS routes and throw `BadRouteException`.
 4. **`sayagi:update` overwrites config.** It force-copies `config/plugin/yllumi/sayagi/*.php` and `config/plugin/panel/settings/*.yml`. Back up customizations first.
 5. **phpdotenv in Webman is mutable.** Values in `.env` override container environment variables. That is why Docker uses a separate `.env.docker` mounted at `/app/.env` instead of `environment:` overrides.
 6. **Redis requires the PHP `redis` extension** (`ext-redis`). Without it, `support\Redis` fails with `Class "Redis" not found`.
 7. **The Framework7 router is hash-based.** In-app URLs look like `/spa/#!/dashboard/`; a plain path such as `/spa/dashboard` is redirected by `config/route.php`.
 8. **Two auth systems.** Panel = session cookie; API = JWT. They share the same users table but not sessions. Do not try to read the panel session from the SPA.
 9. **JWT revocation is table-based.** Logout/rotation/logout-all revoke rows in `jwt_sessions`. Tokens without a tracked row remain valid (pre-migration rollout); rotate `JWT_SECRET` to invalidate everything.
-10. **Redis New Key modal (sayagi 0.6.6)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
+10. **Redis New Key modal (sayagi 0.7.2)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
 11. **Error catalog is generated.** Do not edit `docs/ERROR_CODES.md` or `frontend/src/lib/error-catalog.generated.ts`; change `app/support/ErrorCode.php` and run `php webman error:catalog`.
 12. **Two maintenance switches.** `MAINTENANCE_MODE=true` (env) and `runtime/maintenance.json` (`maintenance:on`). `maintenance:off` only removes the file.
 13. **`jwt_sessions` and `audit_logs` need `composer migrate:app`.** Without them the app still works (fail-open) but revocation/audit is inactive.
@@ -468,6 +523,7 @@ A change is done when:
    - `AGENTS.md` for agent rules/recipes.
 4. No generated/vendor file or secret is added to the repo.
 5. The change is consistent with the existing patterns (envelope, ErrorCode, validation rule sets, presenter, token storage, Framework7, Pint).
+6. A new feature lives in `plugin/<name>/` unless there is a stated reason to keep it in `app/`.
 
 ---
 
@@ -476,7 +532,7 @@ A change is done when:
 | File | Purpose | Language |
 |---|---|---|
 | `README.md` | Setup, commands, API, deployment, troubleshooting | Indonesian |
-| `ARCHITECTURE.md` | Feature allocation (§1.1), flows, decisions, extension recipes, known issues | Indonesian |
+| `ARCHITECTURE.md` | Feature surfaces (§1), flows, decisions, extension recipes, plugin guide (§13.13), known issues | Indonesian |
 | `AGENTS.md` | AI agent rules, conventions, verification | English |
 | `CHANGELOG.md` | Release notes | Indonesian |
 | `docs/ERROR_CODES.md` | Generated error catalog (source of truth: `ErrorCode.php`) | Indonesian |

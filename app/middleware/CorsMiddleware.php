@@ -17,6 +17,11 @@ final class CorsMiddleware implements MiddlewareInterface
             return $handler($request);
         }
 
+        // The sayagi CMS API manages its own CORS/preflight and API-key headers.
+        if ($path === 'api/v1' || str_starts_with($path, 'api/v1/')) {
+            return $handler($request);
+        }
+
         $origin = (string) $request->header('origin', '');
         $allowed = array_values(array_filter(array_map(
             'trim',

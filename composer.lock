@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a0716e2db28de3324fdbb848c861aef3",
+    "content-hash": "7f4266d8c406d1ab2228d79104b68140",
     "packages": [
         {
             "name": "brick/math",
@@ -6816,16 +6816,16 @@
         },
         {
             "name": "yllumi/sayagi",
-            "version": "0.6.6",
+            "version": "0.7.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/yllumi/sayagi.git",
-                "reference": "1e5ae1e8ea44e1acafe45256e77d556479e4883a"
+                "reference": "add836666c0d571ee37a17fc9238c92e21f5e143"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/yllumi/sayagi/zipball/1e5ae1e8ea44e1acafe45256e77d556479e4883a",
-                "reference": "1e5ae1e8ea44e1acafe45256e77d556479e4883a",
+                "url": "https://api.github.com/repos/yllumi/sayagi/zipball/add836666c0d571ee37a17fc9238c92e21f5e143",
+                "reference": "add836666c0d571ee37a17fc9238c92e21f5e143",
                 "shasum": ""
             },
             "require": {
@@ -6865,9 +6865,9 @@
             "description": "Webman plugin yllumi/sayagi",
             "support": {
                 "issues": "https://github.com/yllumi/sayagi/issues",
-                "source": "https://github.com/yllumi/sayagi/tree/0.6.6"
+                "source": "https://github.com/yllumi/sayagi/tree/0.7.2"
             },
-            "time": "2026-11-25T12:42:51+00:00"
+            "time": "2026-12-02T16:51:51+00:00"
         }
     ],
     "packages-dev": [

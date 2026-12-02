@@ -4,11 +4,17 @@ Setiap modul wajib punya satu dokumen di folder ini **sebelum** dianggap selesai
 Gunakan template di bawah. Tujuannya: pengguna bisa memakai modul tanpa bertanya,
 dan support bisa menelusuri error hanya dari kode `SBZ-*` + `trace_id`.
 
+Setiap modul baru disarankan dibuat sebagai app-plugin di `plugin/<nama>/` agar migration, route,
+controller, model, service, dan view berada di satu tempat (contoh: [`plugin/todo/`](../../plugin/todo/)).
+Permukaan yang dipakai (sayagi panel, halaman sayagi, dan/atau Svelte) ditentukan saat kickoff
+project — lihat [ARCHITECTURE.md §1.2](../../ARCHITECTURE.md).
+
 ## Daftar modul
 
 | Modul | Dokumen | Status |
 | --- | --- | --- |
 | Autentikasi & sesi | [auth.md](./auth.md) | Selesai |
+| Headless CMS (sayagi 0.7) | [README yllumi/sayagi](https://github.com/yllumi/sayagi#headless-cms) | Vendor |
 | `TODO: nama modul` | `TODO` | `TODO` |
 
 ---

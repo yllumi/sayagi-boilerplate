@@ -4,28 +4,48 @@ Dokumen ini menjelaskan struktur, alur request, keputusan desain, dan resep ekst
 
 ## 1. Tujuan, ruang lingkup, dan peruntukan fitur
 
-Starter ini dipakai berulang untuk project baru dengan tiga permukaan yang sengaja dipisah:
+Starter ini dipakai berulang untuk project baru. Boilerplate menyediakan **tiga permukaan fitur**
+yang setara dan dapat dipakai sendiri-sendiri atau bersamaan:
 
-1. **Backend PHP** berjalan di Webman 2.
-2. **Panel admin** memakai `yllumi/sayagi` apa adanya (PHP + Bootstrap/Alpine).
-3. **Aplikasi pengguna** dipecah menjadi dua: halaman web (sayagi) dan aplikasi mobile (Svelte PWA).
+1. **Sayagi panel** — backoffice siap pakai (PHP + Bootstrap/Alpine) di `/panel`.
+2. **Halaman sayagi** — halaman PHP/SSR yang dirender Webman.
+3. **Svelte PWA** — aplikasi SPA + Framework7 yang installable.
 
-### 1.1 Peruntukan fitur (kontrak)
+Tidak ada peruntukan tetap seperti "panel hanya untuk admin", "halaman sayagi hanya untuk dashboard
+web/desktop", atau "Svelte hanya untuk aplikasi mobile". Ketiganya adalah fitur yang disediakan
+boilerplate; peruntukannya ditentukan oleh kebutuhan project.
 
-| Permukaan | Peruntukan | Siapa penggunanya | Teknologi | URL |
+### 1.1 Permukaan fitur (kontrak)
+
+| Permukaan | Kemampuan | Siapa penggunanya | Teknologi | URL |
 |---|---|---|---|---|
-| **Panel admin** | Administrasi: user, role, privilege, menu, setting, Redis, email | Admin/operator | sayagi (PHP + Bootstrap/Alpine), session | `/panel` |
-| **Halaman sayagi** | Dashboard pengguna versi web/desktop | Pengguna akhir (web) | `app/pages/**` + `PageRouter`, SSR PHP, session panel | `/`, `/dashboard` |
-| **Svelte** | Aplikasi mobile (PWA) berbasis Framework7, installable, mobile-first | Pengguna akhir (HP) | Svelte 5 + Framework7 9 (`framework7-svelte`), JWT | `/spa/` |
+| **Sayagi panel** | Backoffice: CRUD, datatable, menu, privilege, setting, Redis, email | Ditentukan project (umumnya operator/admin) | sayagi (PHP + Bootstrap/Alpine), session | `/panel`, route plugin seperti `/app/<fitur>` |
+| **Halaman sayagi** | Halaman publik, landing, dashboard, form, laporan, UI desktop | Ditentukan project | `app/pages/**` atau `plugin/*/app`, `PageRouter`, SSR PHP | path bebas (`/`, `/dashboard`, `/todo`) |
+| **Svelte PWA** | SPA installable, mobile-first, app shell offline, UI desktop | Ditentukan project | Svelte 5 + Framework7 9 (`framework7-svelte`), JWT | `/spa/` |
 
-Konsekuensi aturan:
+Aturan:
 
-- Fitur yang **mengelola data orang lain** hanya boleh ada di panel `/panel`.
-- Fitur **pengguna versi web/desktop** dibuat sebagai halaman di `app/pages/` dan boleh membaca session panel.
-- Fitur **pengguna versi mobile** dibuat di `frontend/` dan hanya berkomunikasi lewat JSON API.
-- SPA tidak boleh memuat modul administrasi, dan `app/pages` tidak boleh memuat alur mobile-first.
-- Kedua sisi pengguna memakai **sumber user yang sama** (`mein_users`), tetapi mekanisme auth berbeda
-  (session untuk web, JWT untuk mobile).
+- Peruntukan fitur dipilih saat kickoff project (§1.2), bukan disimpulkan dari jenis permukaan.
+- Setiap fitur baru disarankan dibuat sebagai app-plugin di `plugin/<nama>/` (§13.13); contoh lengkap
+  ada di `plugin/todo/`.
+- Satu fitur boleh muncul di lebih dari satu permukaan bila dibutuhkan; jangan menduplikasi tanpa
+  alasan yang jelas.
+- Mekanisme auth mengikuti permukaan dan kebutuhan: panel memakai session, API/SPA memakai JWT,
+  halaman sayagi bisa memakai session atau dibuat publik.
+- Fitur yang memiliki hak istimewa wajib dicek di server (`#[RequirePrivilege]` /
+  `Authorization::requirePrivilege()`) di permukaan mana pun.
+- Jangan membuka endpoint pengelolaan tanpa otorisasi hanya karena panel dan SPA berbagi tabel user.
+
+### 1.2 Kickoff project: pilih permukaan fitur
+
+Sebelum menulis kode, tanyakan ke pemilik project:
+
+1. Permukaan mana yang dipakai: sayagi panel, halaman sayagi, Svelte, atau kombinasi?
+2. Siapa pengguna setiap permukaan dan autentikasi apa yang dibutuhkan?
+3. Apakah fitur harus tersedia di lebih dari satu permukaan?
+
+Jawaban ini menjadi dasar penempatan fitur dan pemilihan route/controller. Jika project hanya memakai
+satu permukaan, plugin tidak perlu mendaftarkan route untuk permukaan lain.
 
 Prinsip yang dipegang:
 
@@ -43,7 +63,7 @@ Prinsip yang dipegang:
 | CLI | `webman/console` (membuat launcher `webman`) |
 | Database | `webman/database` + MySQL 8 / MariaDB |
 | Cache/Redis | `webman/redis`, `webman/cache`, `ext-redis` |
-| Admin | `yllumi/sayagi` 0.6.x (Composer plugin) |
+| Admin | `yllumi/sayagi` 0.7.x (Composer plugin, termasuk headless CMS) |
 | Auth API | `firebase/php-jwt` (HS256) |
 | Validasi | `webman/validation` 2.2 (illuminate/validation, locale `id`) |
 | Queue | `webman/redis-queue` 2.1 + `workerman/redis-queue` (Redis) |
@@ -126,10 +146,11 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   │   ├── TraceMiddleware.php       # trace_id + log request
 │   │   ├── MaintenanceMiddleware.php # blokir saat maintenance
 │   │   ├── ApiAuthMiddleware.php     # Bearer + sesi
+│   │   ├── ApiNotFoundMiddleware.php # JSON 404/405 untuk /api/* tak dikenal
 │   │   ├── AssetNotFoundMiddleware.php # 404 untuk file statis yang hilang
-│   │   ├── CorsMiddleware.php        # header CORS hanya untuk /api/*
+│   │   ├── CorsMiddleware.php        # header CORS untuk /api/* (kecuali /api/v1)
 │   │   └── StaticFile.php            # middleware statis bawaan webman
-│   ├── pages/                   # halaman web (dashboard pengguna)
+│   ├── pages/                   # halaman sayagi (publik/dashboard, sesuai kebutuhan)
 │   │   ├── BaseController.php
 │   │   ├── _layouts/index.php
 │   │   ├── home/
@@ -182,10 +203,10 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │       ├── panel/               # menu.yml, privileges.yml, settings/
 │       ├── webman/redis-queue/  # koneksi, consumer process, log JSON
 │       ├── webman/validation/   # exception kustom, middleware didaftarkan di config/middleware.php
-│       └── yllumi/sayagi/       # config hasil publish sayagi
+│       └── yllumi/sayagi/       # config hasil publish sayagi (tables + CMS)
 ├── database/
 │   ├── migrations/              # audit_logs, jwt_sessions (Phinx)
-│   └── seeds/
+│   └── seeds/                   # seeder aplikasi
 ├── docs/                        # ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules, openapi
 ├── frontend/
 │   ├── public/                  # manifest.json, sw.js, ikon
@@ -206,6 +227,11 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   ├── tests/                   # Vitest
 │   ├── vite.config.ts
 │   └── package.json
+├── plugin/                      # app-plugin per fitur (contoh: plugin/todo)
+│   └── todo/
+│       ├── app/                 # controller admin/api, model, service, view
+│       ├── config/              # app.php, route.php, middleware.php
+│       └── database/migrations/ # migrasi Phinx plugin
 ├── public/
 │   ├── spa/                     # hasil `composer build` (gitignored)
 │   ├── panel_theme/             # publish sayagi (gitignored)
@@ -234,7 +260,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 
 ## 5. Alur request
 
-### 5.1 Halaman web pengguna (`/`, `/dashboard`, `/notfound`)
+### 5.1 Halaman sayagi (`/`, `/dashboard`, `/todo`, `/notfound`)
 
 1. Webman memuat `config/route.php` root, lalu route plugin sayagi (`config/plugin/yllumi/sayagi/route.php`).
 2. Sayagi memanggil `PageRouter::init()` yang mendaftarkan `Route::fallback`.
@@ -242,10 +268,11 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 4. `BaseController::getIndex()` merender `template.php` menjadi string (`pageView()`), lalu membungkusnya dengan `app/pages/_layouts/index.php` lewat handler Raw (`view('/app/pages/_layouts/index', ...)`).
 5. Tidak ada template engine: `config/view.php` memakai `support\view\Raw`.
 
-Halaman ini adalah permukaan **web** untuk pengguna: beranda, dashboard pengguna, dan 404.
+Halaman sayagi adalah permukaan **PHP/SSR** yang dapat dipakai untuk halaman publik, landing,
+dashboard, form, laporan, atau UI desktop — sesuai permukaan yang dipilih saat kickoff project.
 `/dashboard` membaca `session('user')` yang di-set sayagi saat login panel, sehingga pengguna yang
-sudah masuk di `/panel` langsung dikenali. Halaman pengguna web yang lebih kaya ditambah sebagai
-folder baru di `app/pages/` (bukan di SPA).
+sudah masuk di `/panel` langsung dikenali. Halaman baru ditambahkan sebagai folder di `app/pages/`
+atau sebagai view/controller di dalam plugin fitur.
 
 ### 5.2 Panel admin (`/panel`)
 
@@ -257,14 +284,14 @@ folder baru di `app/pages/` (bukan di SPA).
 
 ### 5.3 JSON API (`/api/*`)
 
-1. `TraceMiddleware` (global, terluar) membuat/meneruskan `trace_id`; `CorsMiddleware` menambahkan header CORS untuk `api`/`api/*`; preflight `OPTIONS` dijawab `204`.
+1. `TraceMiddleware` (global, terluar) membuat/meneruskan `trace_id`; `CorsMiddleware` menambahkan header CORS untuk `api`/`api/*` kecuali `api/v1/*` (CMS mengelola CORS sendiri); preflight `OPTIONS` API biasa dijawab `204`.
 2. `MaintenanceMiddleware` mengembalikan `503` (`SBZ-OPS-001`) untuk semua path kecuali health/status/IP allowlist.
 3. `config/route.php` mendaftarkan route eksplisit dan group `/api` dengan `ApiAuthMiddleware`.
 4. Endpoint login memvalidasi input dengan `app\validation\AuthValidator` (webman/validation), mengecek rate limit, memverifikasi user + Phpass, menerbitkan JWT, dan mencatat `jwt_sessions` + `audit_logs`.
 5. Endpoint terproteksi mengirim `Authorization: Bearer <token>`.
 6. `ApiAuthMiddleware` men-decode JWT, memeriksa `jwt_sessions` (revoked/expired), memuat ulang user dari DB, memastikan `status = active`, lalu mengisi `$request->user` dan `$request->jwt`.
 7. `app\exception\Handler` mengubah exception di `/api/*` menjadi JSON dengan `code` + `trace_id`; detail teknis hanya masuk log.
-8. Path `/api/*` yang tidak dikenal dijawab JSON 404 (`SBZ-API-001`).
+8. `ApiNotFoundMiddleware` memeriksa `Route::dispatch()`; path `/api/*` yang tidak dikenal dijawab JSON 404 (`SBZ-API-001`) dan metode yang salah dijawab `405` (`SBZ-API-002`), sehingga fallback halaman sayagi tidak menangkap request API. `/api/v1/*` ditangani route CMS.
 
 Envelope sukses:
 
@@ -286,7 +313,10 @@ Envelope error (semua lewat `ApiResponse::fail(ErrorCode)`):
 
 Header `X-Request-Id` selalu sama dengan `trace_id`.
 
-### 5.4 Aplikasi mobile / PWA (`/spa/`)
+### 5.4 Aplikasi Svelte / PWA (`/spa/`)
+
+Permukaan ini mobile-first dan installable, tetapi tidak dibatasi untuk aplikasi mobile; project
+boleh memakainya untuk UI desktop atau campuran.
 
 1. `Route::get('/spa/')` mengembalikan `public/spa/index.html` dengan status 200.
 2. Aset `/spa/assets/*`, `/spa/icons/*`, `/spa/manifest.json`, dan `/spa/sw.js` dilayani langsung
@@ -308,6 +338,7 @@ Header `X-Request-Id` selalu sama dengan `trace_id`.
 5. `app\exception\Handler` menangani exception yang tidak tertangkap: API mendapat `SBZ-SYS-001` (detail hanya di log), halaman non-API mendapat halaman error ramah dengan kode + trace id (kecuali `APP_DEBUG=true`).
 6. Exception dikirim ke `OPS_ERROR_WEBHOOK` bila dikonfigurasi (`ErrorTracker`), untuk collector seperti Loki/Grafana/Alertmanager.
 7. `app/support/ErrorCode.php` adalah **satu-satunya** sumber pesan error. `php webman error:catalog` menghasilkan `docs/ERROR_CODES.md` dan `frontend/src/lib/error-catalog.generated.ts`; CI memeriksa sinkronisasinya.
+8. `config/exception.php` mendaftarkan handler global pada key `''` dan `'@'`. Key `'@'` dipakai plugin yang tidak membawa `config/exception.php` sendiri, sehingga exception di route plugin tetap JSON untuk `/api/*`.
 
 ### 5.6 Health, status, dan maintenance
 
@@ -328,19 +359,43 @@ Header `X-Request-Id` selalu sama dengan `trace_id`.
 6. `/health/ready` menambahkan check `queue` (ping koneksi queue) selain `redis`.
 7. `php webman queue:demo` dan `queue:stats` tersedia untuk smoke test/operasional.
 
+### 5.8 Headless CMS (sayagi 0.7+)
+
+1. Schema collection/field disimpan di `mein_cms_collections` dan `mein_cms_fields`; definisi lewat
+   `/panel/cms` (schema builder).
+2. Saat collection disimpan, `TableSynchronizer` membuat/mengubah tabel fisik ber-prefix `cms_`
+   (CREATE/ALTER/DROP kolom). Hanya tabel ber-prefix itu yang disentuh.
+3. Entry dikelola di `/panel/entry/{slug}`: list, pencarian, pagination, tambah/edit/hapus, upload.
+4. REST API otomatis di `/api/v1/{slug}` dengan `CmsApiMiddleware`: API key per client
+   (`X-API-Key`/Bearer/`?api_key`), scope `read|write|delete`, collection, dan expiry.
+5. `/api/v1/openapi.json` publik; Swagger UI di `/panel/cms/apidoc`.
+6. Konfigurasi ada di `config/plugin/yllumi/sayagi/app.php` → `tables.cms_*` dan `cms`
+   (`table_prefix`, `api_prefix`, `cors_origin`, `upload_max_bytes`).
+7. Migrasi CMS dijalankan dengan `php webman migrate sayagi`.
+8. Route CMS berada di `/api/v1`; unknown `/api/*` ditangani `ApiNotFoundMiddleware` sebelum fallback
+   halaman sayagi. Jangan menambahkan catch-all `/api/{path}` karena akan menutupi route CMS/plugin.
+
+Catatan keamanan:
+
+- Batasi `cms.cors_origin` ke origin tepercaya di produksi (default vendor `*`).
+- API key disimpan sebagai hash SHA-256; plaintext hanya ditampilkan sekali saat generate.
+- Upload CMS divalidasi MIME sebenarnya dan disimpan di `public/uploads/cms/`.
+
 ## 6. Autentikasi dan otorisasi
 
 ### 6.1 Dua mekanisme, satu sumber user
 
 | Konteks | Mekanisme | Cookie/token | Dipakai oleh |
 |---|---|---|---|
-| Panel `/panel` | Session + Phpass | `PHPSID` (HttpOnly, SameSite=Lax) | UI sayagi (PHP) |
-| API `/api` | JWT HS256 + Phpass + `jwt_sessions` | `Authorization: Bearer` | SPA Svelte |
+| Panel `/panel` | Session + Phpass | `PHPSID` (HttpOnly, SameSite=Lax) | Sayagi panel dan halaman sayagi yang memakai session |
+| API `/api` | JWT HS256 + Phpass + `jwt_sessions` | `Authorization: Bearer` | Svelte PWA atau klien API lain |
+| CMS API `/api/v1` | API key per client (SHA-256 + scope/collection/expiry) | `X-API-Key`, Bearer, atau `?api_key` | Klien eksternal (Svelte, integrasi) |
 
-Keduanya membaca tabel yang sama (`panelTable('users')`). Logout panel menghapus session.
-Logout API mencabut baris `jwt_sessions` untuk `jti` aktif; token tetap stateless, tetapi
-token yang sudah dicabut ditolak `ApiAuthMiddleware`. Token yang tidak punya baris sesi
-(mis. diterbitkan sebelum migrasi) tetap valid agar rollout tidak memutus semua pengguna.
+Panel dan API membaca tabel yang sama (`panelTable('users')`). CMS API memakai API key per client,
+bukan user session/JWT. Logout panel menghapus session. Logout API mencabut baris `jwt_sessions`
+untuk `jti` aktif; token tetap stateless, tetapi token yang sudah dicabut ditolak
+`ApiAuthMiddleware`. Token yang tidak punya baris sesi (mis. diterbitkan sebelum migrasi) tetap valid
+agar rollout tidak memutus semua pengguna.
 
 ### 6.2 JWT
 
@@ -379,13 +434,16 @@ Payload yang diterbitkan `JwtService::issue()`:
 ## 7. Data dan migrasi
 
 - Database default: MySQL. Konfigurasi root ada di `config/database.php`; koneksi plugin sayagi ada di `config/plugin/yllumi/sayagi/database.php` (keduanya membaca env yang sama).
-- Nama tabel panel dapat diubah di `config/plugin/yllumi/sayagi/app.php` → `tables`. Selalu gunakan helper `panelTable('users'|'user_profile'|'roles'|'role_privileges')`, jangan hardcode `mein_*`.
+- Nama tabel panel dapat diubah di `config/plugin/yllumi/sayagi/app.php` → `tables`. Selalu gunakan helper `panelTable('users'|'user_profile'|'roles'|'role_privileges'|'cms_collections'|'cms_fields'|'cms_api_keys')`, jangan hardcode `mein_*`.
 - Migrasi & seeder sayagi:
 
   ```bash
   php webman migrate -a
+  php webman migrate sayagi        # termasuk tabel CMS (sayagi 0.7+)
   php webman db:seed SayagiInitSeeder sayagi
   ```
+
+- CMS menyimpan schema di `mein_cms_collections` / `mein_cms_fields`, API key di `mein_cms_api_keys`, dan tabel collection fisik ber-prefix `cms_`. Ketiganya dibuat oleh migrasi sayagi (bukan `composer migrate:app`).
 
 - Migrasi aplikasi:
 
@@ -505,7 +563,7 @@ Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_
 
 1. **`/app` reserved.** Webman menganggap `/app/{plugin}/...` sebagai public directory app-plugin. SPA memakai `/spa`.
 2. **Fallback sayagi mengembalikan HTML 200 untuk path tak dikenal.** Tanpa penjagaan, permintaan `.js`/`.css` yang hilang akan menerima halaman home (HTML) dengan status 200, lalu browser mengeksekusinya sebagai JavaScript/CSS. `AssetNotFoundMiddleware` mengembalikan 404 untuk path yang terlihat seperti file dan tidak ada di `public/`.
-3. **`initTheme.js` hilang di sayagi 0.6.6.** Layout admin mereferensikan `/panel_theme/static/js/initTheme.js`, tetapi file itu tidak ada di paket. Boilerplate menyediakan shim kosong di `public/panel_theme/static/js/initTheme.js` (di-whitelist di `.gitignore`).
+3. **Unknown `/api/*` vs CMS `/api/v1`.** Route CMS sayagi 0.7 berada di `/api/v1/*`. `ApiNotFoundMiddleware` memanggil `Route::dispatch()` dan mengembalikan JSON 404 untuk path yang tidak dikenal, sehingga fallback halaman sayagi tidak menangkapnya. Jangan membuat catch-all `/api/{path}` karena route variabel itu akan menutupi route statis plugin/CMS dan memicu `BadRouteException`.
 4. **Static file dilayani sebelum route.** File yang ada di `public/` tidak melewati global middleware; middleware hanya melihat request yang tidak menemukan file.
 5. **Panel & SPA berbagi cookie domain.** Session panel memakai `SameSite=Lax`; jangan ubah ke `None` tanpa HTTPS + `Secure`.
 
@@ -582,17 +640,19 @@ Feature test otomatis skip jika `http://127.0.0.1:8989` tidak dapat dihubungi, d
 
 ### 13.0 Menentukan permukaan fitur
 
-Sebelum menulis kode, tentukan permukaannya:
+Peruntukan fitur ditentukan saat kickoff project (§1.2), bukan dari nama permukaan. Tanyakan dulu
+permukaan yang dipakai, lalu petakan kebutuhan fitur:
 
-| Kebutuhan | Permukaan | Lokasi |
+| Kebutuhan fitur | Permukaan yang bisa dipakai | Lokasi |
 |---|---|---|
-| Kelola user/role/setting/Redis | Panel admin | `#[RequirePrivilege]` di `app/view/overrides` atau controller sayagi |
-| Dashboard/profil pengguna versi web | Halaman sayagi | `app/pages/{slug}/` |
-| Alur pengguna mobile/offline | Aplikasi mobile (PWA) | `frontend/src/routes/` |
-| Data untuk mobile | API JSON | `app/controller/Api/` |
+| Collection/CRUD sederhana + API | Sayagi CMS (jika panel dipilih) | `/panel/cms` (schema builder) → `/api/v1/{slug}` |
+| Backoffice/CRUD/datatable | Sayagi panel (jika dipilih) | `plugin/<nama>/app/controller/admin/` + view; `#[RequirePrivilege]` |
+| Halaman publik, landing, form, laporan, UI desktop | Halaman sayagi (jika dipilih) | `app/pages/{slug}/` atau `plugin/<nama>/app/` |
+| Alur SPA/mobile/offline/UI interaktif | Svelte PWA (jika dipilih) | `frontend/src/routes/` |
+| Data untuk Svelte atau klien lain | API JSON | `app/controller/Api/` atau `plugin/<nama>/app/controller/api/` |
 
-Jangan menduplikasi fitur yang sama di dua permukaan tanpa alasan kuat (mis. mobile butuh versi
-ringkas dari halaman web).
+Satu fitur boleh memakai beberapa permukaan sekaligus. Jangan menduplikasi fitur yang sama tanpa
+alasan kuat (mis. versi ringkas untuk mobile). Implementasi dimulai dari plugin fitur (§13.13).
 
 ### 13.1 Menambah endpoint API
 
@@ -830,14 +890,58 @@ Queue::push('send-invoice', ['invoice_id' => $id], 30); // delay 30 detik
 - Job harus idempoten karena retry bisa terjadi.
 - Naikkan `REDIS_QUEUE_CONSUMER_COUNT` bila backlog; pantau `php webman queue:stats`.
 
+### 13.13 Membuat plugin fitur baru (disarankan)
+
+Setiap fitur baru sebaiknya dibungkus sebagai app-plugin di `plugin/<nama>/`. Contoh lengkap ada di
+`plugin/todo/`, yang mendemonstrasikan satu fitur dengan panel, API JSON, dan halaman sayagi.
+
+1. Buat struktur dasar:
+
+   ```text
+   plugin/<nama>/
+   ├── config/app.php           # enable + versi
+   ├── config/route.php         # route panel/API/page
+   ├── config/middleware.php    # kosongkan bila plugin juga punya route publik
+   ├── app/controller/admin/    # controller panel (extends AdminController)
+   ├── app/controller/api/      # controller JSON
+   ├── app/model/
+   ├── app/service/             # logika bisnis bersama admin + API
+   ├── app/view/admin/<nama>/   # view panel
+   └── database/migrations/     # migrasi Phinx plugin
+   ```
+
+2. Daftarkan route di `plugin/<nama>/config/route.php` hanya untuk permukaan yang dipakai project —
+   mis. `/app/<nama>` untuk panel dan `/api/<nama>` untuk JSON API.
+
+3. Jalankan migrasi plugin dengan `php webman migrate <nama>`, atau `composer migrate`
+   (`php webman migrate -a`) untuk semua plugin.
+
+4. Letakkan logika bisnis di `app/service/`; controller panel dan API cukup memanggil service yang
+   sama. Lihat `plugin/todo/app/service/TodoService.php`.
+
+5. Amankan controller panel dengan `#[RequirePrivilege]` (atau warisi `AdminController` seperti
+   contoh) dan API dengan `Authorization::requirePrivilege()` atau `ApiAuthMiddleware` sesuai
+   kebutuhan.
+
+6. Jika fitur juga tampil sebagai halaman sayagi, buat `app/pages/<nama>/` yang memanggil API atau
+   service plugin (contoh: `app/pages/todo/`).
+
+7. Jika fitur juga tampil di Svelte, tambahkan route di `frontend/src/routes/` dan konsumsi endpoint
+   plugin lewat `src/lib/api.ts`.
+
+Verifikasi: `php webman route:list` menampilkan route plugin, `composer migrate` menjalankan migrasi
+plugin, dan route yang dipilih merespons sesuai harapan.
+
 ## 14. Keputusan arsitektur (ringkas)
 
 | Keputusan | Alasan | Konsekuensi |
 |---|---|---|
-| Panel sayagi dipertahankan untuk administrasi | Semua modul admin sudah ada; menulis ulang mahal | Satu mekanisme auth khusus admin (session) |
-| Halaman sayagi = dashboard pengguna web | Memakai session panel yang sama; SSR PHP untuk web/desktop | Fitur web perlu versi ringkas bila juga dibutuhkan di mobile |
-| Svelte = aplikasi mobile PWA | Mobile-first, installable, app shell offline, HMR cepat | Butuh JWT + CORS bila origin terpisah |
-| Tiga permukaan dengan peran tegas | Menghindari duplikasi dan UI yang tidak konsisten | Perlu disiplin menempatkan fitur (lihat §1.1 dan §13.0) |
+| Tiga permukaan fitur yang setara | Project memilih permukaan sesuai kebutuhan, bukan peran bawaan | Peruntukan ditentukan saat kickoff (§1.2) |
+| Sayagi panel untuk backoffice | Semua modul admin sudah ada; menulis ulang mahal | Session auth; route plugin di `/app/<fitur>` |
+| Halaman sayagi untuk PHP/SSR | Cocok untuk halaman publik, dashboard, form, laporan, UI desktop | Halaman baru ditambah di `app/pages/` atau plugin |
+| Svelte untuk SPA/PWA | Mobile-first, installable, app shell offline, HMR cepat | Butuh JWT + CORS bila origin terpisah |
+| Fitur baru sebagai plugin | Batas modul jelas; migration/route/controller/view di satu tempat | Perlu struktur plugin; contoh `plugin/todo/` |
+| Headless CMS sayagi 0.7 | Schema builder + REST API otomatis tanpa controller per collection | Route CMS di `/api/v1`; unknown `/api/*` ditangani `ApiNotFoundMiddleware` |
 | Framework7 router + hash `#!/` | Tidak perlu rewrite server; transisi halaman native-style | URL berisi `#!/`; SEO terbatas |
 | Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
 | JWT + Phpass + `jwt_sessions` | Satu sumber user dengan panel; token bisa dicabut per perangkat | Setiap request terautentikasi membaca tabel sesi (murah, terindeks `jti`) |
@@ -846,7 +950,7 @@ Queue::push('send-invoice', ['invoice_id' => $id], 30); // delay 30 detik
 | `webman/validation` + rule set reusable | Aturan validasi standar (illuminate), pesan `id` bawaan, attribute `#[Validate]`/`#[Param]` | Exception attribute hanya membawa error pertama; validasi manual dipakai untuk error per field |
 | Log JSON + `trace_id` | Korelasi lintas layer dan siap dikirim ke collector | Log mentah kurang ramah dibaca manusia (`LOG_JSON=false` untuk lokal) |
 | `CACHE_STORE=file` default | Panel tetap jalan tanpa Redis | Cache tidak dibagi antar node |
-| `app/pages` sengaja minimal | Cukup untuk beranda + dashboard pengguna; menambah halaman itu mudah | Halaman web kaya harus ditambah manual |
+| `app/pages` sengaja minimal | Cukup untuk beranda, dashboard, dan contoh todo; menambah halaman itu mudah | Halaman kaya ditambah manual atau lewat plugin |
 | Halaman statis Svelte dilayani Webman | Satu origin di produksi, CORS tidak wajib | Build harus dijalankan sebelum deploy |
 | Manifest PWA berekstensi `.json` | MIME map Workerman tidak memuat `webmanifest` | Nama file kurang konvensional, tetapi MIME benar |
 
@@ -855,27 +959,27 @@ Queue::push('send-invoice', ['invoice_id' => $id], 30); // delay 30 detik
 1. **MySQL/MariaDB saja.** Migrasi sayagi memakai `engine`, `charset`, dan `ON DUPLICATE KEY UPDATE` yang spesifik MySQL. SQLite tidak didukung.
 2. **`sayagi:install` tidak dipanggil otomatis.** Boilerplate sudah membawa `app/pages` minimal dan `config/view.php` Raw. Menjalankan `sayagi:install` akan menawarkan template `basic`/`mobile` dan me-rename `IndexController` (tidak ada di project ini). Tidak diperlukan.
 3. **`sayagi:update` menimpa config.** Perintah itu menyalin ulang `config/plugin/yllumi/sayagi/*.php` dan `config/plugin/panel/settings/*.yml`. Commit/backup dulu.
-4. **Redis New Key modal (sayagi 0.6.6).** Ada ekspresi Alpine dengan escaping salah di `src/app/view/redis/index.php` yang memunculkan error `Invalid or unexpected token`. Bisa diperbaiki dengan override di `app/view/overrides/yllumi/sayagi/redis/index.php` bila diperlukan.
-5. **`initTheme.js` shim.** File kosong disediakan untuk menghilangkan 404/HTML-as-JS dari layout admin sayagi 0.6.6.
-6. **Revokasi JWT berbasis tabel.** Token dicabut lewat `jwt_sessions` (logout, rotasi, logout global, cabut perangkat). Token lama yang tidak punya baris sesi tetap valid; hapus/rotasi `JWT_SECRET` untuk membatalkan semuanya.
-7. **Tidak ada SSR untuk SPA.** Halaman web yang SEO-friendly harus memakai `app/pages` (PHP) atau menambahkan prerender.
-8. **Dua design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Framework7) punya komponen berbeda; jangan campur.
-9. **Kompatibilitas versi.** Svelte 5 + Vite 8 + Vitest 5 + ESLint 10 membutuhkan Node 22+.
-9a. **Ukuran bundle Framework7.** `framework7/bundle` menambah ±265 KB gzip JS dan ±74 KB gzip CSS. Untuk mengecilkan, impor komponen F7 satu per satu atau code-split route dengan `asyncComponent`.
-9b. **`View` tanpa `url`.** Jangan set `url="/"` saat inisialisasi `<View main>`; itu menimpa hash sehingga deep link `#!/dashboard/` selalu jatuh ke beranda.
-9c. **`ListInput` tidak memakai `bind:value`.** Gunakan `onInput={(e) => (state = e.target.value)}` (prop `value` hanya satu arah).
-9d. **Slot Navbar berupa snippet.** `NavLeft`/`NavRight` adalah komponen; isi slot navbar sebaiknya memakai `{#snippet left()}` / `{#snippet right()}` agar berada di dalam `.navbar-inner`.
-10. **Service worker dan cache.** Setelah deploy, pengguna bisa memakai app shell lama sampai SW baru aktif. Naikkan versi `CACHE` di `sw.js` bila strategi berubah.
-11. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
-12. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.
-
-13. **Middleware validasi harus berada setelah Trace/CORS.** Plugin mendaftarkannya lewat key `'@'` yang berjalan paling luar; karena itu `config/plugin/webman/validation/middleware.php` dikosongkan dan `Webman\Validation\Middleware` didaftarkan terakhir di `config/middleware.php`. Jangan mengembalikannya ke config plugin.
-14. **Attribute validation hanya membawa error pertama.** `support\validation\ValidationException` dibuat dengan satu pesan; untuk respons `errors` per field gunakan `AuthValidator::make(...)->fails()` + `errors()->toArray()` (lihat `AuthController::login`).
-15. **`trace_id` disimpan statis per proses.** Workerman memproses satu request per proses, jadi aman untuk deployment standar. Jika nanti memakai coroutine/paralel dalam satu proses, pindahkan ke `support\Context`.
-16. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
-17. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
-18. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.
-
-19. **Consumer hanya berjalan bersama Webman.** `php start.php start` / `composer dev` / Docker entrypoint menjalankan proses `redis_consumer`; CLI satu-off (`queue:demo`) hanya mengirim pesan. Di Windows gunakan `php windows.php`.
-20. **Gunakan `Queue::push()` untuk job penting.** `pushAsync()` memakai `Client::send()` (fire-and-forget) dan bisa kehilangan pesan bila proses restart sebelum tersinkron ke Redis.
-21. **Failed queue bersifat global.** Key `{redis-queue}-failed` (dengan prefix) menampung semua queue; retry otomatis mengikuti `max_attempts`/`retry_seconds`. Job yang terus gagal harus diperbaiki dulu sebelum di-requeue manual.
+4. **Redis New Key modal (sayagi 0.7.2).** Ada ekspresi Alpine dengan escaping salah di `src/app/view/redis/index.php` yang memunculkan error `Invalid or unexpected token`. Bisa diperbaiki dengan override di `app/view/overrides/yllumi/sayagi/redis/index.php` bila diperlukan.
+5. **Route CMS tidak ikut ter-publish saat upgrade.** `composer update` tidak menimpa `config/plugin/yllumi/sayagi/route.php`; merge blok CMS dari `vendor/yllumi/sayagi/src/config/route.php`, lalu jalankan `php webman migrate sayagi`.
+6. **Migrasi CMS butuh `php webman migrate sayagi`.** Tanpa itu, menu Collections dan API `/api/v1` tidak berfungsi.
+7. **CORS CMS default `*`.** `config/plugin/yllumi/sayagi/app.php` → `cms.cors_origin` membuka semua origin; batasi ke origin tepercaya di produksi.
+8. **Revokasi JWT berbasis tabel.** Token dicabut lewat `jwt_sessions` (logout, rotasi, logout global, cabut perangkat). Token lama yang tidak punya baris sesi tetap valid; hapus/rotasi `JWT_SECRET` untuk membatalkan semuanya.
+9. **Tidak ada SSR untuk SPA.** Halaman web yang SEO-friendly harus memakai `app/pages` (PHP) atau menambahkan prerender.
+10. **Dua design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Framework7) punya komponen berbeda; jangan campur.
+11. **Kompatibilitas versi.** Svelte 5 + Vite 8 + Vitest 5 + ESLint 10 membutuhkan Node 22+.
+12. **Ukuran bundle Framework7.** `framework7/bundle` menambah ±265 KB gzip JS dan ±74 KB gzip CSS. Untuk mengecilkan, impor komponen F7 satu per satu atau code-split route dengan `asyncComponent`.
+13. **`View` tanpa `url`.** Jangan set `url="/"` saat inisialisasi `<View main>`; itu menimpa hash sehingga deep link `#!/dashboard/` selalu jatuh ke beranda.
+14. **`ListInput` tidak memakai `bind:value`.** Gunakan `onInput={(e) => (state = e.target.value)}` (prop `value` hanya satu arah).
+15. **Slot Navbar berupa snippet.** `NavLeft`/`NavRight` adalah komponen; isi slot navbar sebaiknya memakai `{#snippet left()}` / `{#snippet right()}` agar berada di dalam `.navbar-inner`.
+16. **Service worker dan cache.** Setelah deploy, pengguna bisa memakai app shell lama sampai SW baru aktif. Naikkan versi `CACHE` di `sw.js` bila strategi berubah.
+17. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
+18. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.
+19. **Middleware validasi harus berada setelah Trace/CORS.** Plugin mendaftarkannya lewat key `'@'` yang berjalan paling luar; karena itu `config/plugin/webman/validation/middleware.php` dikosongkan dan `Webman\Validation\Middleware` didaftarkan terakhir di `config/middleware.php`. Jangan mengembalikannya ke config plugin.
+20. **Attribute validation hanya membawa error pertama.** `support\validation\ValidationException` dibuat dengan satu pesan; untuk respons `errors` per field gunakan `AuthValidator::make(...)->fails()` + `errors()->toArray()` (lihat `AuthController::login`).
+21. **`trace_id` disimpan statis per proses.** Workerman memproses satu request per proses, jadi aman untuk deployment standar. Jika nanti memakai coroutine/paralel dalam satu proses, pindahkan ke `support\Context`.
+22. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
+23. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
+24. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.
+25. **Consumer hanya berjalan bersama Webman.** `php start.php start` / `composer dev` / Docker entrypoint menjalankan proses `redis_consumer`; CLI satu-off (`queue:demo`) hanya mengirim pesan. Di Windows gunakan `php windows.php`.
+26. **Gunakan `Queue::push()` untuk job penting.** `pushAsync()` memakai `Client::send()` (fire-and-forget) dan bisa kehilangan pesan bila proses restart sebelum tersinkron ke Redis.
+27. **Failed queue bersifat global.** Key `{redis-queue}-failed` (dengan prefix) menampung semua queue; retry otomatis mengikuti `max_attempts`/`retry_seconds`. Job yang terus gagal harus diperbaiki dulu sebelum di-requeue manual.

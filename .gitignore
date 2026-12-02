@@ -26,12 +26,7 @@
 # Assets published by yllumi/sayagi on composer install
 /public/page_theme/
 /public/uploads/
-/public/panel_theme/*
-!/public/panel_theme/static/
-/public/panel_theme/static/*
-!/public/panel_theme/static/js/
-/public/panel_theme/static/js/*
-!/public/panel_theme/static/js/initTheme.js
+/public/panel_theme/
 
 # Frontend dependencies and tooling
 /frontend/node_modules/

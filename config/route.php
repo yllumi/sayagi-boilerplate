@@ -37,9 +37,8 @@ Route::any('/api', function () {
     return ApiResponse::fail(ErrorCode::ApiEndpointNotFound);
 });
 
-Route::any('/api/{path:.+}', function () {
-    return ApiResponse::fail(ErrorCode::ApiEndpointNotFound);
-});
+// Unknown /api/* paths are answered by ApiNotFoundMiddleware before sayagi's
+// page fallback, so explicit and plugin API routes are never shadowed.
 
 Route::get('/spa', function () {
     return redirect('/spa/');

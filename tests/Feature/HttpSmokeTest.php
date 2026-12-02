@@ -119,6 +119,18 @@ final class HttpSmokeTest extends TestCase
         self::assertArrayHasKey('trace_id', $payload);
     }
 
+    public function testCmsOpenApiIsPublic(): void
+    {
+        $response = $this->client->get('/api/v1/openapi.json');
+
+        self::assertSame(200, $response->getStatusCode());
+
+        $payload = json_decode((string) $response->getBody(), true);
+
+        self::assertSame('3.0.3', $payload['openapi']);
+        self::assertArrayHasKey('paths', $payload);
+    }
+
     public function testLoginValidationReturnsFieldErrorsAndCode(): void
     {
         $response = $this->client->post('/api/auth/login', ['json' => ['username' => '']]);

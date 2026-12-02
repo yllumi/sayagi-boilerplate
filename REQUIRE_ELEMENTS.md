@@ -102,6 +102,10 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 	→ `config/features.php`, `Feature::enabled()`, `GET /api/features`, helper frontend `features.ts`
 - [x] Onboarding developer: README, cara setup lokal, standar coding
 	→ README, AGENTS.md, ARCHITECTURE.md
+- [x] Kickoff project: tanyakan permukaan fitur yang dipakai (sayagi panel, halaman sayagi, Svelte, atau kombinasi) sebelum menulis fitur
+	→ ARCHITECTURE §1.2; README "Fitur yang disediakan & peruntukannya"
+- [x] Fitur baru dibungkus app-plugin agar modular dan mudah dipakai lintas permukaan
+	→ `plugin/<nama>/`, contoh `plugin/todo/`; ARCHITECTURE §13.13
 - [x] Kontrak API (OpenAPI/schema) terdokumentasi & versi
 	→ [docs/openapi.json](./docs/openapi.json), `GET /api/openapi.json`
 
@@ -137,6 +141,8 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 
 | Kebutuhan | Mulai dari |
 | --- | --- |
+| Menambah fitur baru | `plugin/<nama>/` (contoh: `plugin/todo/`) → `php webman migrate <nama>` |
+| Membuat collection CMS + REST API | `/panel/cms` (Schema Builder) → aktifkan API → API key di `/panel/cms/apikey` → `/api/v1/{slug}` |
 | Menambah kode error | `app/support/ErrorCode.php` → `php webman error:catalog` |
 | Melihat pesan/troubleshooting kode | `docs/ERROR_CODES.md` atau `GET` pada respons error (`code` + `trace_id`) |
 | Menelusuri satu request | `jq 'select(.extra.trace_id=="<id>")' runtime/logs/webman-*.log` |

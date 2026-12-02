@@ -7,6 +7,15 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Added
 
+- Upgrade `yllumi/sayagi` ke `^0.7.2`: headless CMS (schema builder, entry CRUD,
+  API key per client, REST API `/api/v1`, OpenAPI, Swagger UI), command
+  `sayagi:install-admin` dan `sayagi:publish-template`, serta migrasi CMS.
+- Route CMS, menu **Collections**, dan privilege `cms.schema` / `cms.apikey`
+  disinkronkan ke `config/plugin/yllumi/sayagi/route.php` dan
+  `config/plugin/panel/*`.
+- `ApiNotFoundMiddleware` mengembalikan JSON `SBZ-API-001` (404) atau
+  `SBZ-API-002` (405) untuk path `/api/*` yang tidak dikenal, menggantikan
+  catch-all route yang menutupi route plugin/CMS.
 - Integrasi `webman/redis-queue` 2.1: producer `app\support\Queue.php`
   (sinkron `push()` + async `pushAsync()`), consumer contoh
   `app/queue/redis/DemoJob.php`, retry/failed queue, dan delayed job.
@@ -24,6 +33,11 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Changed
 
+- Strategi peruntukan fitur: sayagi panel, halaman sayagi, dan Svelte kini diposisikan
+  sebagai tiga permukaan fitur yang setara dan dipilih saat kickoff project, bukan
+  peran tetap ("panel = admin", "pages = dashboard web", "Svelte = mobile"). Setiap
+  fitur baru direkomendasikan dibungkus sebagai app-plugin `plugin/<nama>/`, mengikuti
+  contoh `plugin/todo/`.
 - Validasi login memakai `webman/validation` (`fails()` + `errors()->toArray()`),
   sehingga `422` tetap membawa error per field.
 - `Webman\Validation\Middleware` didaftarkan di `config/middleware.php` setelah
@@ -34,10 +48,19 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
   `docs/RECOMMENDED_PACKAGES.md`: `webman/cache`, `webman/limiter`,
   `symfony/translation`, `webman/captcha`, `webman/event`, dan
   `workerman/crontab` — belum ditambahkan ke `require` `composer.json`.
+- Catch-all `/api/{path}` di `config/route.php` mengecualikan `v1` agar route
+  CMS `/api/v1/*` tidak ter-shadow (`BadRouteException`).
+- Konfigurasi `tables.cms_*` dan `cms` ditambahkan ke
+  `config/plugin/yllumi/sayagi/app.php`.
+- `config/exception.php` mendaftarkan handler pada key `'@'` agar exception di
+  route plugin (mis. `plugin/todo`) memakai `app\exception\Handler` dan tetap
+  menghasilkan JSON untuk `/api/*`, bukan stack trace HTML.
 
 ### Removed
 
 - `app/support/Validator.php` dan `tests/Unit/ValidatorTest.php` (validator kustom).
+- Shim `public/panel_theme/static/js/initTheme.js` dan pengecualian `.gitignore`-nya;
+  layout sayagi 0.7 tidak lagi mereferensikan file tersebut.
 
 ## [0.2.0] - 2026-12-01
 
