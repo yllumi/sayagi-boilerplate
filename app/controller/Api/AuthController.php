@@ -11,7 +11,7 @@ use app\support\ApiResponse;
 use app\support\ErrorCode;
 use app\support\RequestInput;
 use app\support\UserPresenter;
-use app\support\Validator;
+use app\validation\AuthValidator;
 use support\Db;
 use support\Request;
 use Throwable;
@@ -28,30 +28,30 @@ final class AuthController
 
     public function login(Request $request)
     {
-        $input = RequestInput::all($request);
+        $input = array_filter(
+            RequestInput::all($request),
+            static fn (mixed $value): bool => $value !== '' && $value !== null,
+        );
 
-        $result = Validator::check($input, [
-            'username' => 'string|max:255',
-            'email' => 'string|email|max:255',
-            'password' => 'required|string|max:255',
-        ], [
-            'username' => 'Username/email',
-            'email' => 'Email',
-            'password' => 'Password',
-        ]);
+        $validator = AuthValidator::make($input)->withScene('login');
 
-        $errors = $result['errors'];
-        $login = trim((string) ($result['data']['username'] ?? $result['data']['email'] ?? ''));
+        if ($validator->fails()) {
+            return ApiResponse::fail(
+                ErrorCode::ValidationFailed,
+                null,
+                $validator->errors()->toArray(),
+            );
+        }
+
+        $validated = $validator->validated();
+        $login = trim((string) ($validated['username'] ?? $validated['email'] ?? ''));
+        $password = (string) ($validated['password'] ?? '');
 
         if ($login === '') {
-            $errors['username'][] = 'Username/email wajib diisi.';
+            return ApiResponse::fail(ErrorCode::ValidationFailed, null, [
+                'username' => ['Username/email wajib diisi.'],
+            ]);
         }
-
-        if ($errors !== []) {
-            return ApiResponse::fail(ErrorCode::ValidationFailed, null, $errors);
-        }
-
-        $password = (string) $result['data']['password'];
         $limits = $this->loginLimits($login, $request);
 
         foreach ($limits as $limit) {

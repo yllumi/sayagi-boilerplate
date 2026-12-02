@@ -24,7 +24,7 @@ Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first d
 ## Fitur
 
 - Webman 2 dengan locale `id` dan zona waktu `Asia/Jakarta` (tanpa wizard interaktif).
-- `webman/console`, `webman/database`, dan `webman/redis` terpasang; **tanpa** `webman/validation` dan **tanpa** template engine.
+- `webman/console`, `webman/database`, `webman/redis`, dan `webman/validation` terpasang; **tanpa** template engine.
 - Panel admin sayagi: user, role, privilege, dynamic entry, menu, settings, Redis browser, profil.
 - JSON API dengan login JWT yang memverifikasi password lewat `Phpass` milik sayagi (satu sumber user dengan panel).
 - Aplikasi mobile Svelte 5 + TypeScript + Vite + **Framework7 9** (`framework7-svelte`): page transition native-style, komponen mobile (navbar, list, card, FAB, pull-to-refresh), hash router `#!/`.
@@ -32,6 +32,7 @@ Jangan menaruh fitur administrasi di SPA, dan jangan menaruh alur mobile-first d
 - Contoh halaman sayagi: beranda, dashboard pengguna (`/dashboard`, membaca session panel), 404.
 - PWA: manifest, service worker (app shell + runtime cache terbatas, network-first untuk navigasi), ikon 192/512/maskable, theme-color light/dark.
 - Mobile-first: viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
+- Validasi server-side dengan **`webman/validation`** (illuminate/validation): rule set reusable di `app/validation/`, attribute `#[Validate]`/`#[Param]`, pesan Indonesia, dan error per field pada envelope API.
 - Pondasi produksi: katalog kode error `SBZ-*` (dokumen + tipe TypeScript digenerate), structured JSON logging dengan `trace_id`, health/readiness probe, halaman `/status`, audit log, rate limit login, rotasi & pencabutan sesi, feature flag, maintenance mode, dan skrip backup/uji restore.
 - PHPUnit, Vitest, Pint, PHPStan, ESLint, Prettier, `svelte-check`, GitHub Actions, dan Docker Compose.
 - `composer dev` menjalankan Webman + Vite sekaligus.
@@ -177,6 +178,7 @@ php webman route:list
 php webman error:catalog              # regenerate katalog error
 php webman maintenance:on|off|status  # mode pemeliharaan
 php webman app:prune --dry-run        # retensi sesi & audit
+php webman make:validator ProductValidator   # rule set validasi baru
 scripts/healthcheck.sh                # probe readiness untuk monitor/cron
 ```
 
@@ -250,12 +252,13 @@ curl -s -X POST http://localhost:8989/api/auth/login \
 ```text
 app/
 ├── command/               # error:catalog, maintenance:*, app:prune
+├── validation/            # rule set webman/validation (AuthValidator, ...)
 ├── controller/Api/        # endpoint JSON (Auth, Me, Health, Features, Audit, OpenAPI)
 ├── exception/Handler.php  # error JSON + halaman error ramah
 ├── middleware/            # Trace, CORS, Maintenance, JWT, asset guard
 ├── pages/                 # halaman web: beranda + dashboard pengguna
 ├── service/               # JwtService, TokenService, AuditLogger, RateLimiter
-├── support/               # ErrorCode, Validator, TraceContext, Authorization, Encrypter
+├── support/               # ErrorCode, TraceContext, Authorization, Encrypter
 └── view/                  # template error & status (mandiri, tanpa DB)
 config/
 ├── features.php           # feature flag
@@ -284,6 +287,7 @@ composer lint          # Pint --test + ESLint
 composer stan          # PHPStan level 5 (app, support, config)
 composer check         # Pint --test + PHPStan + svelte-check
 composer errors:check  # katalog error sinkron dengan ErrorCode
+# Validasi: tests/Unit/AuthValidatorTest.php + tests/Unit/ValidationExceptionTest.php
 ```
 
 Test smoke HTTP mencakup `/api/health`, `/health`, `/health/ready`, `/status`,
@@ -364,6 +368,7 @@ Environment staging tersedia di `.env.staging.example`; lihat
 | Muncul kode `SBZ-*` di UI | Cari kode di [docs/ERROR_CODES.md](./docs/ERROR_CODES.md), lalu telusuri `trace_id` di `runtime/logs/webman-*.log`. |
 | Log sulit dibaca | Set `LOG_JSON=false` sementara, atau olah dengan `jq`. |
 | `/health/ready` 503 | Cek `checks` pada respons; biasanya DB/Redis/storage. |
+| `422` dengan `SBZ-VALIDATION-001` | Periksa `errors` per field; aturan ada di `app/validation/`. Pesan attribute validation hanya memuat error pertama. |
 | Sesi tidak bisa dicabut | Jalankan `composer migrate:app` agar tabel `jwt_sessions` ada. |
 | Aplikasi terkunci maintenance | `php webman maintenance:status` lalu `maintenance:off`; cek juga `MAINTENANCE_MODE`. |
 | Error Alpine di modal **New Key** Redis | Bug upstream sayagi 0.6.6; lihat [ARCHITECTURE.md](./ARCHITECTURE.md) bagian known issues. |

@@ -66,6 +66,7 @@ Place features accordingly:
 | Maintenance mode | `php webman maintenance:on|off|status` |
 | Backup / restore drill | `scripts/backup.sh`, `scripts/verify-backup.sh` |
 | Create app migration | `php webman make:migration CreateXTable` |
+| Create validation rule set | `php webman make:validator XValidator` |
 | List routes | `php webman route:list` |
 | Docker dev stack | `cp .env.docker.example .env.docker && docker compose up -d --build` |
 
@@ -78,17 +79,20 @@ Always run the smallest relevant verification after a change, then the full gate
 ```text
 app/command/                 console commands: error:catalog, maintenance:*, app:prune
 app/controller/Api/          JSON endpoints (Auth, Me, Health, Features, Audit, OpenAPI)
+app/exception/ValidationException.php  webman/validation -> SBZ-VALIDATION-001
 app/controller/              HealthController (/health, /health/ready), StatusController (/status)
 app/exception/Handler.php    JSON errors for /api/* + friendly HTML error page
 app/middleware/              Trace, CORS, Maintenance, JWT auth, asset 404 guard
 app/pages/                   web user pages: home, dashboard, notfound (sayagi PageRouter)
 app/service/                 JwtService, TokenService, AuditLogger, RateLimiter
-app/support/                 ErrorCode, ApiResponse, Validator, TraceContext, AppLog, Authorization, Encrypter
+app/support/                 ErrorCode, ApiResponse, TraceContext, AppLog, Authorization, Encrypter
+app/validation/              reusable webman/validation rule sets (AuthValidator)
 app/view/                    standalone error/status templates (no DB)
 config/                      Webman config; route.php owns /health, /status, /api and /spa
 config/features.php          feature flags
 config/ops.php               support contacts, maintenance, error webhook, retention
 config/security.php          login limits, superadmin role
+config/plugin/webman/validation/  validation exception; middleware registered in config/middleware.php
 config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
 config/plugin/yllumi/sayagi/ published sayagi config (user-editable, overwritten by sayagi:update)
 database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
@@ -110,6 +114,7 @@ Where to put things:
 - New web user page → `app/pages/{slug}/PageController.php` + `template.php` + layout in `app/pages/_layouts/index.php`.
 - New admin feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`.
 - New table → `php webman make:migration` (writes to `database/migrations/`) + `composer migrate:app`.
+- New validation rule set → `app/validation/` via `php webman make:validator <Name>Validator`.
 - New user-facing error → `app/support/ErrorCode.php` + `php webman error:catalog`.
 - New sensitive action → `AuditLogger::record()` in `app/service/AuditLogger.php`.
 - New operational doc/runbook → `docs/` (see `docs/OPERATIONS.md` and `docs/DATA_MIGRATION.md`).
@@ -133,7 +138,7 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 ### Stack constraints
 
 - PHP floor is **8.2**. Do not use PHP 8.3/8.4-only syntax, and do not remove `config.platform.php = 8.2.0` from `composer.json`.
-- Do **not** add `webman/validation`, Blade, Twig, ThinkPHP template, or any template engine.
+- Do **not** add Blade, Twig, ThinkPHP template, or any template engine. Use **`webman/validation`** (illuminate/validation) for server-side validation; do not hand-roll a parallel validator or add another validation package.
 - Keep locale `id` (`config/translation.php`) and timezone `Asia/Jakarta` (`config/app.php`).
 - MySQL/MariaDB only. Do not switch the migrations to SQLite.
 - Do not rename the SPA base from `/spa/`. `/app/*` is reserved by Webman for app-plugin assets.
@@ -152,7 +157,7 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 - `BusinessException` messages are logged but not returned. For a user-safe business message, pass it explicitly to `ApiResponse::fail()` and add/choose the appropriate `ErrorCode`.
 - Protected endpoints must be inside the `/api` route group with `ApiAuthMiddleware`, or explicitly use the middleware.
 - Never expose `password`, `token`, `otp`, `session_id`, `cdn_token`, or raw DB rows containing them. Use `UserPresenter` or an explicit whitelist.
-- Validate input on the server with `app\support\Validator`. Return `422` for validation errors, `401` for auth, `403` for inactive/forbidden, `404` for missing resources, `429` for rate limits, `503` for unavailable dependencies.
+- Validate input on the server with `webman/validation`: reusable rule sets in `app/validation/` (see `AuthValidator`), or `#[Validate]`/`#[Param]` attributes. For the API contract return `422` with `SBZ-VALIDATION-001` and per-field `errors` (use `fails()` + `errors()->toArray()`; attribute validation only exposes the first message). Return `401` for auth, `403` for inactive/forbidden, `404` for missing resources, `429` for rate limits, `503` for unavailable dependencies.
 - Privileged endpoints must call `Authorization::requirePrivilege($request->user, 'feature.action')`; superadmin is the documented `SUPER_ROLE_ID` role and must be audited.
 - Protect brute-forceable endpoints with `RateLimiter` (see login) and return `Retry-After`.
 - Login failures must be generic (`Username/email atau password salah.`) to avoid user enumeration.
@@ -187,7 +192,7 @@ The only exception is the committed shim `public/panel_theme/static/js/initTheme
 ## 5. Backend conventions
 
 - Controllers in `app/controller/Api/` are `final class`, no suffix beyond `Controller`.
-- Read input with `RequestInput::all($request)` (handles form + JSON) and validate with `Validator::check()`.
+- Read input with `RequestInput::all($request)` (handles form + JSON) and validate with `webman/validation` (`app\validation\*Validator` or attributes).
 - Use `support\Db` for queries; `support\Request` gives `$request->user` and `$request->jwt` after `ApiAuthMiddleware`.
 - Put reusable logic in `app/service/` or `app/support/`, not in route closures.
 - Keep controllers thin: validate → rate limit → authorize → query → audit → return `ApiResponse`.
@@ -369,6 +374,8 @@ Before declaring a task complete:
 - [ ] `php vendor/bin/phpstan analyse --no-progress --memory-limit=1G` passes.
 - [ ] `php vendor/bin/phpunit` passes (feature tests may skip if no server is running; start one if you changed API behaviour).
 - [ ] `php webman error:catalog --check` passes (run `error:catalog` first when adding/changing codes).
+- [ ] `POST /api/auth/login` with `{}` returns `422`, `SBZ-VALIDATION-001`, and `errors.username` + `errors.password`.
+- [ ] An attribute-validated endpoint (`#[Validate]`) returns `422` + `SBZ-VALIDATION-001` (first message only).
 - [ ] `composer migrate:app` applies new app migrations locally (audit_logs, jwt_sessions).
 - [ ] `npm --prefix frontend run check` passes.
 - [ ] `npm --prefix frontend run lint` passes.
@@ -407,20 +414,22 @@ docker compose down -v
 6. **Redis requires the PHP `redis` extension** (`ext-redis`). Without it, `support\Redis` fails with `Class "Redis" not found`.
 7. **The Framework7 router is hash-based.** In-app URLs look like `/spa/#!/dashboard/`; a plain path such as `/spa/dashboard` is redirected by `config/route.php`.
 8. **Two auth systems.** Panel = session cookie; API = JWT. They share the same users table but not sessions. Do not try to read the panel session from the SPA.
-9. **JWT logout is stateless.** Do not claim tokens are revoked server-side unless you implement a denylist.
+9. **JWT revocation is table-based.** Logout/rotation/logout-all revoke rows in `jwt_sessions`. Tokens without a tracked row remain valid (pre-migration rollout); rotate `JWT_SECRET` to invalidate everything.
 10. **Redis New Key modal (sayagi 0.6.6)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
 11. **Error catalog is generated.** Do not edit `docs/ERROR_CODES.md` or `frontend/src/lib/error-catalog.generated.ts`; change `app/support/ErrorCode.php` and run `php webman error:catalog`.
 12. **Two maintenance switches.** `MAINTENANCE_MODE=true` (env) and `runtime/maintenance.json` (`maintenance:on`). `maintenance:off` only removes the file.
 13. **`jwt_sessions` and `audit_logs` need `composer migrate:app`.** Without them the app still works (fail-open) but revocation/audit is inactive.
-14. **`trace_id` is static per worker process.** Fine for standard Workerman; move to `support\Context` if coroutines/parallel requests are introduced.
-15. **JSON logs by default.** `runtime/logs/webman-*.log` is JSON lines; set `LOG_JSON=false` for local readability.
-16. **Rate limiting fails open.** If the cache backend is down, login attempts are allowed and a warning is logged; monitor `rate_limiter.cache_failed`.
-11. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
-12. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
-13. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
-14. **Framework7 bundle size.** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
-15. **`Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
-16. **Do not add Tailwind/daisyUI back.** Framework7 ships its own reset and component CSS; mixing resets breaks the mobile layout.
+14. **Validation middleware must run after Trace/CORS.** The plugin's `'@'` middleware key runs outermost; `config/plugin/webman/validation/middleware.php` is intentionally empty and `Webman\Validation\Middleware` is registered last in `config/middleware.php`. Do not re-register it in the plugin config.
+15. **Attribute validation exposes only the first error.** `support\validation\ValidationException` is constructed with a single message. Use manual `fails()`/`errors()->toArray()` (as in `AuthController::login`) when the client needs per-field errors.
+16. **`trace_id` is static per worker process.** Fine for standard Workerman; move to `support\Context` if coroutines/parallel requests are introduced.
+17. **JSON logs by default.** `runtime/logs/webman-*.log` is JSON lines; set `LOG_JSON=false` for local readability.
+18. **Rate limiting fails open.** If the cache backend is down, login attempts are allowed and a warning is logged; monitor `rate_limiter.cache_failed`.
+19. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
+20. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
+21. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
+22. **Framework7 bundle size.** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
+23. **`Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
+24. **Do not add Tailwind/daisyUI back.** Framework7 ships its own reset and component CSS; mixing resets breaks the mobile layout.
 
 ---
 
@@ -435,7 +444,7 @@ A change is done when:
    - `ARCHITECTURE.md` for flows/decisions.
    - `AGENTS.md` for agent rules/recipes.
 4. No generated/vendor file or secret is added to the repo.
-5. The change is consistent with the existing patterns (envelope, presenter, token storage, Framework7, Pint).
+5. The change is consistent with the existing patterns (envelope, ErrorCode, validation rule sets, presenter, token storage, Framework7, Pint).
 
 ---
 

@@ -22,6 +22,16 @@ final class AppLog
         }
 
         try {
+            $logConfig = config('log', []);
+
+            if (!is_array($logConfig) || !isset($logConfig['default'])) {
+                return;
+            }
+        } catch (Throwable) {
+            return;
+        }
+
+        try {
             $context['event'] = $event;
             $context['trace_id'] = TraceContext::id();
 

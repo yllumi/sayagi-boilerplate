@@ -22,6 +22,7 @@
         "source": "https://github.com/yllumi/sayagi-svelte-boilerplate"
     },
     "require": {
+        "php": ">=8.2",
         "ext-gd": "*",
         "ext-mbstring": "*",
         "ext-openssl": "*",
@@ -29,10 +30,10 @@
         "ext-pdo_mysql": "*",
         "ext-redis": "*",
         "monolog/monolog": "^2.0",
-        "php": ">=8.2",
         "webman/console": "^2.3",
         "webman/database": "^2.1",
         "webman/redis": "^2.1",
+        "webman/validation": "^2.2",
         "workerman/webman-framework": "^2.2",
         "yllumi/sayagi": "^0.6.6"
     },

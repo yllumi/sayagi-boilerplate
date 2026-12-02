@@ -20,8 +20,8 @@ per perangkat, rotasi token, dan logout global.
 ### Login
 
 1. Pengguna membuka `/spa/#!/login/` dan mengisi username/email + password.
-2. `POST /api/auth/login` memvalidasi input, rate limit, status akun, dan password
-   (phpass).
+2. `POST /api/auth/login` memvalidasi input dengan `app/validation/AuthValidator.php`
+   (webman/validation), mengecek rate limit, status akun, dan password (phpass).
 3. Server menerbitkan JWT (`jti` unik), mencatat baris `jwt_sessions`, mengisi
    `last_login`, dan menulis `audit_logs` (`auth.login`).
 4. Klien menyimpan token di `localStorage` lewat `frontend/src/lib/storage.ts`
@@ -53,6 +53,16 @@ kedaluwarsa agar aksi pengguna tidak terputus.
 | GET | `/api/auth/me` | Bearer | Profil + role + privilege |
 | GET | `/api/auth/sessions` | Bearer | Daftar perangkat |
 | DELETE | `/api/auth/sessions/{id}` | Bearer | Cabut perangkat |
+
+### Validasi login
+
+- Rule set: `app/validation/AuthValidator.php` (`username` wajib jika `email`
+  kosong, `email` opsional tapi harus valid, `password` wajib).
+- Pesan memakai locale `id` dari package dan override di rule set.
+- Kegagalan mengembalikan `422` `SBZ-VALIDATION-001` dengan `errors` per field.
+- Attribute validation (`#[Validate]`/`#[Param]`) memakai exception
+  `app\exception\ValidationException`; package hanya membawa pesan pertama,
+  jadi login memakai validasi manual agar error per field lengkap.
 
 ## 5. Aturan & konfigurasi
 
@@ -88,6 +98,7 @@ Catatan keamanan:
 | `SBZ-AUTH-008` | 503 | `JWT_SECRET` kosong/< 32 karakter | `composer setup` atau isi `.env` |
 | `SBZ-AUTH-009` | 404 | ID sesi bukan milik pengguna/tidak ada | Muat ulang daftar sesi |
 | `SBZ-AUTH-010` | 401 | Token tidak punya `jti` untuk rotasi | Login ulang |
+| `SBZ-VALIDATION-001` | 422 | Input tidak lolos aturan validasi | Periksa `errors` per field; lihat `app/validation/AuthValidator.php` |
 
 Untuk error lain, minta `trace_id` lalu cari:
 
@@ -98,6 +109,8 @@ jq -c 'select(.extra.trace_id == "<trace_id>")' runtime/logs/webman-*.log
 ## 7. Pengujian
 
 - `tests/Unit/JwtServiceTest.php` — issue/decode, secret minimum, fallback APP_KEY.
+- `tests/Unit/AuthValidatorTest.php` — aturan login (identifier, email, password).
+- `tests/Unit/ValidationExceptionTest.php` — envelope `SBZ-VALIDATION-001`.
 - `tests/Feature/HttpSmokeTest.php` — login 422, token hilang 401 + kode error,
   alur login + `/auth/me` (bila kredensial test diset).
 - Manual: login → dashboard → refresh → logout-all → login lagi.

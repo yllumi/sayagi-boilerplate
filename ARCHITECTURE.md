@@ -30,7 +30,7 @@ Konsekuensi aturan:
 Prinsip yang dipegang:
 
 - Satu sumber user untuk panel dan SPA (tabel `mein_users` sayagi, hash Phpass).
-- Tidak ada template engine dan tidak ada `webman/validation`; validasi API ditulis eksplisit di controller.
+- Tidak ada template engine. Validasi server-side memakai `webman/validation` (illuminate/validation), bukan validator buatan sendiri.
 - Frontend tidak boleh mengimpor kode PHP, dan backend tidak boleh mengimpor kode Svelte.
 - Semua yang di-generate vendor (tema, aset) tidak di-commit; konfigurasi yang perlu diubah user di-commit.
 
@@ -45,6 +45,7 @@ Prinsip yang dipegang:
 | Cache/Redis | `webman/redis`, `webman/cache`, `ext-redis` |
 | Admin | `yllumi/sayagi` 0.6.x (Composer plugin) |
 | Auth API | `firebase/php-jwt` (HS256) |
+| Validasi | `webman/validation` 2.2 (illuminate/validation, locale `id`) |
 | Migrasi | `robmorgan/phinx` (via sayagi) |
 | Frontend | Svelte 5, Vite 8, TypeScript 5.9, **Framework7 9** (`framework7-svelte`), PWA (manifest + service worker) |
 | Styling | Framework7 (iOS/Material), `framework7-icons` |
@@ -111,7 +112,9 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   │   ├── HealthController.php # /health, /health/ready
 │   │   ├── StatusController.php # /status
 │   │   └── Api/                 # Auth, Me, Health, Features, Audit, OpenAPI
-│   ├── exception/Handler.php    # JSON untuk /api/* + halaman error ramah
+│   ├── exception/
+│   │   ├── Handler.php          # JSON untuk /api/* + halaman error ramah
+│   │   └── ValidationException.php # webman/validation -> SBZ-VALIDATION-001
 │   ├── middleware/
 │   │   ├── TraceMiddleware.php       # trace_id + log request
 │   │   ├── MaintenanceMiddleware.php # blokir saat maintenance
@@ -131,11 +134,11 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   │   ├── TokenService.php     # sesi perangkat, rotasi, revoke
 │   │   ├── AuditLogger.php      # audit_logs
 │   │   └── RateLimiter.php      # batas login/API via cache
+│   ├── validation/              # rule set webman/validation (AuthValidator)
 │   ├── support/
 │   │   ├── ApiResponse.php      # envelope + fail(ErrorCode)
 │   │   ├── ErrorCode.php        # SATU sumber kode error SBZ-*
 │   │   ├── ErrorCatalog.php     # generator docs + TS
-│   │   ├── Validator.php        # validasi server-side
 │   │   ├── TraceContext.php     # trace_id per request
 │   │   ├── AppLog.php           # log terstruktur
 │   │   ├── Authorization.php    # privilege + superadmin
@@ -168,6 +171,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   ├── view.php                 # handler Raw (wajib untuk sayagi)
 │   └── plugin/
 │       ├── panel/               # menu.yml, privileges.yml, settings/
+│       ├── webman/validation/   # exception kustom, middleware didaftarkan di config/middleware.php
 │       └── yllumi/sayagi/       # config hasil publish sayagi
 ├── database/
 │   ├── migrations/              # audit_logs, jwt_sessions (Phinx)
@@ -206,7 +210,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 │   ├── Request.php              # properti user/jwt bertipe
 │   └── bootstrap.php            # bootstrap framework
 ├── tests/
-│   ├── Unit/                    # JWT, Validator, Encrypter, TraceContext, ErrorCode
+│   ├── Unit/                    # JWT, AuthValidator, ValidationException, Encrypter, TraceContext, ErrorCode
 │   └── Feature/HttpSmokeTest.php
 ├── .github/workflows/           # ci.yml + security-audit.yml
 ├── CHANGELOG.md
@@ -246,7 +250,7 @@ folder baru di `app/pages/` (bukan di SPA).
 1. `TraceMiddleware` (global, terluar) membuat/meneruskan `trace_id`; `CorsMiddleware` menambahkan header CORS untuk `api`/`api/*`; preflight `OPTIONS` dijawab `204`.
 2. `MaintenanceMiddleware` mengembalikan `503` (`SBZ-OPS-001`) untuk semua path kecuali health/status/IP allowlist.
 3. `config/route.php` mendaftarkan route eksplisit dan group `/api` dengan `ApiAuthMiddleware`.
-4. Endpoint login memvalidasi input (`Validator`), mengecek rate limit, memverifikasi user + Phpass, menerbitkan JWT, dan mencatat `jwt_sessions` + `audit_logs`.
+4. Endpoint login memvalidasi input dengan `app\validation\AuthValidator` (webman/validation), mengecek rate limit, memverifikasi user + Phpass, menerbitkan JWT, dan mencatat `jwt_sessions` + `audit_logs`.
 5. Endpoint terproteksi mengirim `Authorization: Bearer <token>`.
 6. `ApiAuthMiddleware` men-decode JWT, memeriksa `jwt_sessions` (revoked/expired), memuat ulang user dari DB, memastikan `status = active`, lalu mengisi `$request->user` dan `$request->jwt`.
 7. `app\exception\Handler` mengubah exception di `/api/*` menjadi JSON dengan `code` + `trace_id`; detail teknis hanya masuk log.
@@ -538,7 +542,7 @@ Untuk performa, aset statis (`/spa/`, `/panel_theme/`, `/page_theme/`, `/uploads
 
 | Gate | Perintah | Cakupan |
 |---|---|---|
-| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService`, `Validator`, `Encrypter`, `TraceContext`, katalog `ErrorCode` |
+| PHP unit | `php vendor/bin/phpunit --testsuite Unit` | `JwtService`, `AuthValidator` (webman/validation), `ValidationException`, `Encrypter`, `TraceContext`, katalog `ErrorCode` |
 | PHP smoke | `php vendor/bin/phpunit --testsuite Feature` | `/api/health`, `/health`, `/health/ready`, `/status`, kode error 401/404/422, login + `/api/auth/me`, `/dashboard`, PWA assets (butuh server) |
 | JS unit | `npm --prefix frontend run test` | `api.ts`, `errors.ts`, `storage.ts`, `pwa.ts`, `features.ts` |
 | Tipe | `npm --prefix frontend run check` | `svelte-check` |
@@ -591,7 +595,7 @@ ringkas dari halaman web).
 
    Untuk endpoint terproteksi, masukkan ke group `/api` yang sudah memakai `ApiAuthMiddleware`.
 
-3. Validasi input dengan `RequestInput::all($request)`; jangan pernah mengembalikan `password`, `token`, `otp`, atau `session_id`.
+3. Validasi input dengan `webman/validation` (`app\validation\*Validator` atau `#[Validate]`); jangan pernah mengembalikan `password`, `token`, `otp`, atau `session_id`.
 
 ### 13.2 Menambah halaman Svelte (Framework7)
 
@@ -709,13 +713,17 @@ public function store(Request $request)
             ->withHeader('Retry-After', (string) $limit['retry_after']);
     }
 
-    $result = Validator::check(RequestInput::all($request), [
-        'name' => 'required|string|max:255',
-    ], ['name' => 'Nama produk']);
+    $validator = ProductValidator::make(RequestInput::all($request));
 
-    if ($result['errors'] !== []) {
-        return ApiResponse::fail(ErrorCode::ValidationFailed, null, $result['errors']);
+    if ($validator->fails()) {
+        return ApiResponse::fail(
+            ErrorCode::ValidationFailed,
+            null,
+            $validator->errors()->toArray(),
+        );
     }
+
+    $validated = $validator->validated();
 
     // ... simpan data
 
@@ -749,6 +757,25 @@ $nik = Encrypter::decrypt($row->nik_encrypted);
 - Rotasi `APP_KEY` harus diikuti dekripsi + enkripsi ulang seluruh data.
 - Jangan pernah menaruh ciphertext di log atau respons API.
 
+### 13.11 Validasi attribute (`#[Validate]` / `#[Param]`)
+
+```php
+use support\validation\annotation\Validate;
+
+#[Validate(
+    rules: ['name' => 'required|string|max:255'],
+    attributes: ['name' => 'Nama'],
+)]
+public function store(Request $request)
+{
+    // data sudah divalidasi oleh Webman\Validation\Middleware
+}
+```
+
+- Middleware didaftarkan terakhir di `config/middleware.php` (setelah Trace/CORS).
+- Kegagalan melempar `app\exception\ValidationException` → `SBZ-VALIDATION-001`.
+- Exception hanya membawa pesan pertama; untuk `errors` per field gunakan validasi manual dengan `fails()`/`errors()->toArray()`.
+
 ## 14. Keputusan arsitektur (ringkas)
 
 | Keputusan | Alasan | Konsekuensi |
@@ -761,6 +788,7 @@ $nik = Encrypter::decrypt($row->nik_encrypted);
 | Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
 | JWT + Phpass + `jwt_sessions` | Satu sumber user dengan panel; token bisa dicabut per perangkat | Setiap request terautentikasi membaca tabel sesi (murah, terindeks `jti`) |
 | Kode error terpusat + katalog digenerate | Pesan konsisten, support bisa menelusuri `SBZ-*`, frontend/backend tidak drift | Wajib menjalankan `error:catalog` setiap menambah kode |
+| `webman/validation` + rule set reusable | Aturan validasi standar (illuminate), pesan `id` bawaan, attribute `#[Validate]`/`#[Param]` | Exception attribute hanya membawa error pertama; validasi manual dipakai untuk error per field |
 | Log JSON + `trace_id` | Korelasi lintas layer dan siap dikirim ke collector | Log mentah kurang ramah dibaca manusia (`LOG_JSON=false` untuk lokal) |
 | `CACHE_STORE=file` default | Panel tetap jalan tanpa Redis | Cache tidak dibagi antar node |
 | `app/pages` sengaja minimal | Cukup untuk beranda + dashboard pengguna; menambah halaman itu mudah | Halaman web kaya harus ditambah manual |
@@ -786,7 +814,9 @@ $nik = Encrypter::decrypt($row->nik_encrypted);
 11. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
 12. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.
 
-13. **`trace_id` disimpan statis per proses.** Workerman memproses satu request per proses, jadi aman untuk deployment standar. Jika nanti memakai coroutine/paralel dalam satu proses, pindahkan ke `support\Context`.
-14. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
-15. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
-16. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.
+13. **Middleware validasi harus berada setelah Trace/CORS.** Plugin mendaftarkannya lewat key `'@'` yang berjalan paling luar; karena itu `config/plugin/webman/validation/middleware.php` dikosongkan dan `Webman\Validation\Middleware` didaftarkan terakhir di `config/middleware.php`. Jangan mengembalikannya ke config plugin.
+14. **Attribute validation hanya membawa error pertama.** `support\validation\ValidationException` dibuat dengan satu pesan; untuk respons `errors` per field gunakan `AuthValidator::make(...)->fails()` + `errors()->toArray()` (lihat `AuthController::login`).
+15. **`trace_id` disimpan statis per proses.** Workerman memproses satu request per proses, jadi aman untuk deployment standar. Jika nanti memakai coroutine/paralel dalam satu proses, pindahkan ke `support\Context`.
+16. **Maintenance punya dua saklar.** `MAINTENANCE_MODE` (env) dan `runtime/maintenance.json` (command). `maintenance:off` hanya menghapus berkas; periksa `maintenance:status`.
+17. **Tabel baru butuh migrasi aplikasi.** `audit_logs` dan `jwt_sessions` dibuat oleh `composer migrate:app`, bukan `php webman migrate -a`. Tanpa tabel itu aplikasi tetap jalan (fail-open) tetapi audit/revokasi tidak aktif.
+18. **Katalog error digenerate.** Jangan edit `docs/ERROR_CODES.md` atau `frontend/src/lib/error-catalog.generated.ts` manual; ubah `ErrorCode.php` lalu regenerate.

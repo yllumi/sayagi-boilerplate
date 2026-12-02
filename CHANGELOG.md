@@ -5,6 +5,26 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ## [Unreleased]
 
+### Added
+
+- Integrasi `webman/validation` 2.2 (illuminate/validation): rule set reusable
+  `app/validation/AuthValidator.php`, attribute `#[Validate]`/`#[Param]`, locale
+  `id` bawaan, dan exception `app\exception\ValidationException` yang memetakan
+  kegagalan ke `SBZ-VALIDATION-001`.
+
+### Changed
+
+- Validasi login memakai `webman/validation` (`fails()` + `errors()->toArray()`),
+  sehingga `422` tetap membawa error per field.
+- `Webman\Validation\Middleware` didaftarkan di `config/middleware.php` setelah
+  Trace/CORS agar respons validasi tetap punya header CORS dan `trace_id`.
+- Aturan AGENTS/ARCHITECTURE diperbarui: `webman/validation` kini diizinkan dan
+  menjadi standar validasi server-side.
+
+### Removed
+
+- `app/support/Validator.php` dan `tests/Unit/ValidatorTest.php` (validator kustom).
+
 ## [0.2.0] - 2026-12-01
 
 ### Added

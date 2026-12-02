@@ -41,7 +41,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 - [x] Autentikasi & otorisasi konsisten (RBAC/permission per modul, bukan cek role manual di view)
 	→ `Authorization::requirePrivilege()`, privilege sayagi, superadmin terdokumentasi (`SUPER_ROLE_ID`)
 - [x] Validasi input di server (jangan hanya di frontend) + sanitasi output
-	→ `Validator` (422 + `errors` per field); escaping template PHP & SPA
+	→ `webman/validation` (illuminate/validation): rule set `app/validation/AuthValidator.php`, attribute `#[Validate]`/`#[Param]`, `422` + `errors` per field; escaping template PHP & SPA
 - [x] Proteksi terhadap common attack: SQL injection, XSS, CSRF, rate limiting login, brute-force lockout
 	→ query builder/binding, escaping, CSRF panel sayagi, `RateLimiter` (5/15 menit per akun+IP, 30/15 menit per IP)
 - [x] Manajemen secret di env/.env (tidak ada kredensial di repo), rotasi key
@@ -57,7 +57,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 
 **4. Pengujian (Quality Gate)**
 - [x] Unit test untuk logic bisnis inti (aturan hitung, validasi, permission)
-	→ JWT, Validator, Encrypter, TraceContext, ErrorCode
+	→ JWT, AuthValidator (webman/validation), ValidationException, Encrypter, TraceContext, ErrorCode
 - [x] Integration/API test untuk endpoint utama per modul
 	→ `tests/Feature/HttpSmokeTest.php` (health, auth, validasi, 404, PWA)
 - [x] Minimal satu smoke test / E2E happy-path per modul (login → alur utama → logout)
@@ -140,7 +140,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 | Menelusuri satu request | `jq 'select(.extra.trace_id=="<id>")' runtime/logs/webman-*.log` |
 | Health & readiness | `GET /health`, `GET /health/ready`, `GET /status` |
 | Audit aksi sensitif | `AuditLogger::record()`, baca `GET /api/audit-logs` |
-| Rate limit & validasi | `RateLimiter`, `Validator` (contoh di AGENTS.md §13.9) |
+| Rate limit & validasi | `RateLimiter`, `app/validation/AuthValidator.php` (webman/validation, contoh di ARCHITECTURE.md §13.9) |
 | Sesi & perangkat | `TokenService`, `docs/modules/auth.md` |
 | Backup & restore | `scripts/backup.sh`, `scripts/verify-backup.sh`, OPERATIONS §6 |
 | Feature flag | `config/features.php`, `GET /api/features` |
