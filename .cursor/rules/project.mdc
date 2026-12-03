@@ -8,8 +8,8 @@ Read [`AGENTS.md`](../../AGENTS.md) at the repository root and follow it as the 
 Critical constraints:
 
 - Backend: Webman 2 + `yllumi/sayagi` 0.7 (panel + headless CMS), PHP >= 8.2, MySQL only, `ext-redis` required.
-- Frontend: Svelte 5 runes + Vite + TypeScript + Framework7 9 (`framework7-svelte`), mobile-first PWA.
-- Permukaan fitur: `/panel` (sayagi panel), `app/pages/` (halaman sayagi), dan `/spa/#!/...` (Svelte PWA) adalah pilihan yang setara. Tanyakan permukaan yang dipakai saat kickoff project; jangan menganggap peran tetap berdasarkan nama permukaan.
+- Frontend: Svelte 5 runes + Vite + TypeScript PWA. UI framework dipilih saat kickoff: Framework7 9 (`framework7-svelte`) untuk mobile app, atau daisyUI + Tailwind tanpa Framework7 untuk web app biasa.
+- Permukaan fitur: `/panel` (sayagi panel), `app/pages/` (halaman sayagi), dan `/spa/` (Svelte PWA) adalah pilihan yang setara. Tanyakan permukaan yang dipakai saat kickoff, termasuk target Svelte (mobile app vs web app); jangan menganggap peran tetap berdasarkan nama permukaan.
 - Fitur baru disarankan dibungkus app-plugin di `plugin/<nama>/` (contoh: `plugin/todo/`).
 - Do not edit `vendor/`, `public/panel_theme/`, `public/page_theme/`, `public/spa/`, `runtime/`, or commit `.env*` secrets.
 - Use `panelTable()` for sayagi tables (including `cms_collections`, `cms_fields`, `cms_api_keys`) and `ApiResponse` for JSON responses.

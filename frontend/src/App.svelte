@@ -42,7 +42,8 @@
 
     <Block>
       <p>
-        Aplikasi mobile (PWA). Panel <b>/panel</b> untuk administrasi, dashboard pengguna versi web dirender
+        Aplikasi Svelte (PWA). Contoh bawaan memakai Framework7 untuk mobile; project web biasa
+        dapat memakai daisyUI. Panel <b>/panel</b> untuk administrasi, dashboard pengguna versi web dirender
         halaman sayagi.
       </p>
     </Block>

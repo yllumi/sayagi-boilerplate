@@ -61,8 +61,9 @@ Route::get('/spa/', function () {
     ]);
 });
 
-// Framework7 router uses hash-style URLs (#!/dashboard/). Plain paths are
-// redirected into that form so old links keep working.
+// The bundled Framework7 example uses hash-style URLs (#!/dashboard/). Plain
+// paths are redirected into that form so old links keep working. A daisyUI
+// history-router variant must replace this redirect with an SPA shell fallback.
 Route::get('/spa/{path:.+}', function (string $path) {
     $target = trim($path, '/');
 

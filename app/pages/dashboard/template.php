@@ -35,13 +35,13 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
                 <span>Buka <a href="/panel">/panel</a> untuk administrasi.</span>
             </div>
             <div class="tile">
-                <strong>Aplikasi mobile</strong>
-                <span><a href="/spa/">Buka PWA</a> — antarmuka khusus perangkat mobile.</span>
+                <strong>Aplikasi Svelte</strong>
+                <span><a href="/spa/">Buka PWA</a> — UI Framework7 untuk mobile atau daisyUI untuk web.</span>
             </div>
         </div>
 
         <div class="actions">
-            <a class="btn btn-primary" href="/spa/">Buka aplikasi mobile</a>
+            <a class="btn btn-primary" href="/spa/">Buka aplikasi Svelte</a>
             <a class="btn" href="/panel">Panel admin</a>
             <a class="btn" href="/panel/auth/logout">Keluar</a>
         </div>
@@ -49,7 +49,7 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
         <h1>Dashboard pengguna</h1>
         <p>
             Halaman ini memakai session panel sayagi. Masuk lewat panel terlebih dahulu,
-            lalu kembali ke halaman ini — atau gunakan aplikasi mobile yang memakai JWT.
+            lalu kembali ke halaman ini — atau gunakan aplikasi Svelte yang memakai JWT.
         </p>
 
         <div class="grid">
@@ -58,8 +58,8 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
                 <span>Halaman sayagi untuk dashboard pengguna (halaman ini).</span>
             </div>
             <div class="tile">
-                <strong>Mobile</strong>
-                <span><a href="/spa/">PWA Svelte</a> dengan login JWT.</span>
+                <strong>Svelte PWA</strong>
+                <span><a href="/spa/">PWA Svelte</a> dengan login JWT; Framework7 untuk mobile atau daisyUI untuk web.</span>
             </div>
             <div class="tile">
                 <strong>Administrasi</strong>
@@ -69,7 +69,7 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
 
         <div class="actions">
             <a class="btn btn-primary" href="/panel/auth/login">Masuk</a>
-            <a class="btn" href="/spa/">Buka aplikasi mobile</a>
+            <a class="btn" href="/spa/">Buka aplikasi Svelte</a>
         </div>
     <?php endif; ?>
 </section>

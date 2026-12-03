@@ -9,7 +9,7 @@ yang setara dan dapat dipakai sendiri-sendiri atau bersamaan:
 
 1. **Sayagi panel** — backoffice siap pakai (PHP + Bootstrap/Alpine) di `/panel`.
 2. **Halaman sayagi** — halaman PHP/SSR yang dirender Webman.
-3. **Svelte PWA** — aplikasi SPA + Framework7 yang installable.
+3. **Svelte PWA** — aplikasi SPA/PWA yang installable. UI framework dipilih saat kickoff: Framework7 untuk aplikasi mobile, daisyUI + Tailwind untuk aplikasi web biasa.
 
 Tidak ada peruntukan tetap seperti "panel hanya untuk admin", "halaman sayagi hanya untuk dashboard
 web/desktop", atau "Svelte hanya untuk aplikasi mobile". Ketiganya adalah fitur yang disediakan
@@ -21,7 +21,7 @@ boilerplate; peruntukannya ditentukan oleh kebutuhan project.
 |---|---|---|---|---|
 | **Sayagi panel** | Backoffice: CRUD, datatable, menu, privilege, setting, Redis, email | Ditentukan project (umumnya operator/admin) | sayagi (PHP + Bootstrap/Alpine), session | `/panel`, route plugin seperti `/app/<fitur>` |
 | **Halaman sayagi** | Halaman publik, landing, dashboard, form, laporan, UI desktop | Ditentukan project | `app/pages/**` atau `plugin/*/app`, `PageRouter`, SSR PHP | path bebas (`/`, `/dashboard`, `/todo`) |
-| **Svelte PWA** | SPA installable, mobile-first, app shell offline, UI desktop | Ditentukan project | Svelte 5 + Framework7 9 (`framework7-svelte`), JWT | `/spa/` |
+| **Svelte PWA** | SPA installable, app shell offline. UI framework dipilih: Framework7 untuk mobile app, daisyUI + Tailwind untuk web app biasa | Ditentukan project | Svelte 5 + Framework7 9 **atau** daisyUI + Tailwind, JWT | `/spa/` |
 
 Aturan:
 
@@ -41,8 +41,9 @@ Aturan:
 Sebelum menulis kode, tanyakan ke pemilik project:
 
 1. Permukaan mana yang dipakai: sayagi panel, halaman sayagi, Svelte, atau kombinasi?
-2. Siapa pengguna setiap permukaan dan autentikasi apa yang dibutuhkan?
-3. Apakah fitur harus tersedia di lebih dari satu permukaan?
+2. Jika Svelte dipakai: targetnya **aplikasi mobile** (Framework7) atau **aplikasi web biasa** (daisyUI tanpa Framework7)?
+3. Siapa pengguna setiap permukaan dan autentikasi apa yang dibutuhkan?
+4. Apakah fitur harus tersedia di lebih dari satu permukaan?
 
 Jawaban ini menjadi dasar penempatan fitur dan pemilihan route/controller. Jika project hanya memakai
 satu permukaan, plugin tidak perlu mendaftarkan route untuk permukaan lain.
@@ -68,8 +69,8 @@ Prinsip yang dipegang:
 | Validasi | `webman/validation` 2.2 (illuminate/validation, locale `id`) |
 | Queue | `webman/redis-queue` 2.1 + `workerman/redis-queue` (Redis) |
 | Migrasi | `robmorgan/phinx` (via sayagi) |
-| Frontend | Svelte 5, Vite 8, TypeScript 5.9, **Framework7 9** (`framework7-svelte`), PWA (manifest + service worker) |
-| Styling | Framework7 (iOS/Material), `framework7-icons` |
+| Frontend | Svelte 5, Vite 8, TypeScript 5.9, PWA (manifest + service worker); UI dipilih: Framework7 9 atau daisyUI + Tailwind |
+| Styling | Framework7 (iOS/Material) + `framework7-icons` untuk mobile; daisyUI + Tailwind untuk web biasa |
 | Test | PHPUnit 11, Vitest 5 |
 | Lint | Pint, ESLint 10, Prettier 3, `svelte-check` |
 | Deploy | Docker Compose (dev), systemd/supervisor atau container (prod) |
@@ -116,10 +117,10 @@ transitif, constraint PHP 8.2, dan kapan sebaiknya ditambahkan.
 Browser ──> Webman :8989 ──┬── /            → app/pages (SSR PHP)
                            ├── /panel       → yllumi/sayagi (session)
                            ├── /api/*       → JSON API (JWT)
-                           └── /spa/*       → public/spa (PWA statis, Framework7 router `#!/` )
+                           └── /spa/*       → public/spa (PWA statis; router mengikuti UI stack)
 ```
 
-Build Svelte disalin ke `public/spa/`, lalu dilayani oleh Webman sebagai file statis. Karena SPA memakai **hash routing** (`#/login`), tidak perlu rewrite server untuk deep link.
+Build Svelte disalin ke `public/spa/`, lalu dilayani oleh Webman sebagai file statis. Varian Framework7 memakai **hash routing** (`#!/login`), sehingga tidak perlu rewrite server untuk deep link. Varian daisyUI/history-router memerlukan fallback server ke `index.html`.
 
 Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 
@@ -211,7 +212,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 ├── frontend/
 │   ├── public/                  # manifest.json, sw.js, ikon
 │   ├── src/
-│   │   ├── App.svelte           # shell + routes map (mobile-first)
+│   │   ├── App.svelte           # shell + routes map (contoh Framework7)
 │   │   ├── lib/
 │   │   │   ├── api.ts           # fetch wrapper + ApiError (code, traceId, errors)
 │   │   │   ├── auth.svelte.ts   # runes store (token, user, privileges, lastError)
@@ -315,16 +316,17 @@ Header `X-Request-Id` selalu sama dengan `trace_id`.
 
 ### 5.4 Aplikasi Svelte / PWA (`/spa/`)
 
-Permukaan ini mobile-first dan installable, tetapi tidak dibatasi untuk aplikasi mobile; project
-boleh memakainya untuk UI desktop atau campuran.
+Permukaan ini installable dan tidak dikunci ke satu UI framework. Project memilih **Framework7**
+untuk aplikasi mobile atau **daisyUI + Tailwind tanpa Framework7** untuk aplikasi web biasa. Contoh
+bawaan di repo ini memakai Framework7.
 
 1. `Route::get('/spa/')` mengembalikan `public/spa/index.html` dengan status 200.
 2. Aset `/spa/assets/*`, `/spa/icons/*`, `/spa/manifest.json`, dan `/spa/sw.js` dilayani langsung
    oleh static file handler Webman (tanpa melewati global middleware).
-3. Framework7 router membaca `location.hash` (`#!/dashboard/`); route terdaftar di `f7params.routes`: `/`, `/login/`, `/dashboard/`, dan catch-all `(.*)`.
+3. Pada varian Framework7, router membaca `location.hash` (`#!/dashboard/`); route terdaftar di `f7params.routes`: `/`, `/login/`, `/dashboard/`, dan catch-all `(.*)`. Varian daisyUI memakai router Svelte/history dan menyesuaikan `config/route.php`.
 4. `auth.svelte.ts` memulihkan token dari `localStorage`, memanggil `/api/auth/me`, dan mengisi user/role/privilege.
 5. `api.ts` menambahkan header Bearer dan membuka envelope `data`.
-6. `/spa/{path}` (tanpa hash) di-redirect ke `/spa/#{path}` untuk kompatibilitas tautan lama.
+6. Pada varian Framework7, `/spa/{path}` (tanpa hash) di-redirect ke `/spa/#{path}` untuk kompatibilitas tautan lama. Varian daisyUI/history-router perlu mengganti redirect ini.
 7. `src/lib/pwa.ts` mendaftarkan `sw.js` hanya pada build produksi (`import.meta.env.PROD`).
 8. Service worker memakai scope `/spa/`: navigasi network-first dengan fallback app shell,
    aset same-origin stale-while-revalidate, dan tidak pernah menyimpan respons `/api/*`.
@@ -495,9 +497,9 @@ Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_
 
 - Dev: `base: '/'`, Vite di `:5473`, proxy `/api` → `:8989`.
 - Prod: `base: '/spa/'`, `build.outDir: '../public/spa'`, `emptyOutDir: true`.
-- Framework7 router memakai `browserHistory: true`, `browserHistorySeparator: '#!'`, dan
-  `browserHistoryRoot: BASE_PATH`; URL berbentuk `/spa/#!/dashboard/` sehingga tidak butuh
-  rewrite server.
+- Pada varian Framework7, router memakai `browserHistory: true`, `browserHistorySeparator: '#!'`, dan
+  `browserHistoryRoot: BASE_PATH`; URL berbentuk `/spa/#!/dashboard/` sehingga tidak butuh rewrite
+  server. Varian daisyUI memakai router Svelte/history dan memerlukan fallback shell server.
 - `frontend/public/` (manifest, service worker, ikon) disalin Vite ke `public/spa/`.
 
 ### 9.2 PWA
@@ -514,16 +516,17 @@ Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_
   - `activate` menghapus cache lain lalu `clients.claim()`; `/api/*` dan request cross-origin tidak
     pernah disentuh.
 - Registrasi hanya di produksi; dev tidak memakai service worker agar HMR tidak tersangkut cache.
-- Navigasi Framework7 memakai `pushState` dengan hash, jadi service worker hanya menangani satu
-  dokumen (`/spa/`).
+- Pada varian Framework7, navigasi memakai `pushState` dengan hash, jadi service worker hanya
+  menangani satu dokumen (`/spa/`). Varian daisyUI/history-router harus memastikan server menyajikan
+  shell `/spa/` untuk deep link non-hash.
 - Jika mengubah strategi cache, naikkan `CACHE` di `sw.js` agar cache lama dibersihkan.
 - Manifest memakai ekstensi `.json` (bukan `.webmanifest`) karena MIME map Workerman tidak memuat
   `webmanifest`, sehingga browser bisa menolak manifest bila disajikan `application/octet-stream`.
 
-### 9.3 Framework7 (mobile-first)
+### 9.3 Framework7 (bila dipilih untuk mobile app)
 
-- `main.ts` wajib memanggil `Framework7.use(Framework7Svelte)` sebelum `mount()`; tanpa itu muncul
-  `Framework7 is not a constructor`.
+- Pada varian Framework7, `main.ts` wajib memanggil `Framework7.use(Framework7Svelte)` sebelum
+  `mount()`; tanpa itu muncul `Framework7 is not a constructor`.
 - `App.svelte` menampung `<App {...f7params}>`, `<Panel left>`, dan `<View main>`; `f7params.routes`
   memetakan path ke komponen `Page`.
 - Setiap halaman adalah komponen yang root-nya `<Page>` dan menyertakan `<Navbar>`.
@@ -538,6 +541,18 @@ Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_
   Framework7. Halaman yang memakai FAB perlu padding bawah (`.sayagi-has-fab` di `src/app.css`).
 - `ListInput` tidak mendukung `bind:value`; gunakan `onInput={(e) => (state = e.target.value)}`.
 
+### 9.3b daisyUI (bila dipilih untuk web app biasa)
+
+- Tambahkan Tailwind CSS + daisyUI ke `frontend/`; jangan mengimpor Framework7 CSS/JS atau
+  `framework7-svelte`.
+- Gunakan kelas/komponen daisyUI di atas utility Tailwind untuk layout web biasa (navbar, sidebar,
+  card, table, form, modal).
+- Navigasi memakai router Svelte/history; sesuaikan `config/route.php` dan fallback `/spa/` karena
+  tidak lagi memakai hash `#!/`.
+- Pertahankan `frontend/public/manifest.json`, `sw.js`, base `/spa/`, dan larangan cache `/api/*`.
+- Aplikasi tetap boleh installable sebagai PWA; UI framework tidak memengaruhi manifest/service
+  worker.
+
 ### 9.4 State dan API
 
 - `src/lib/storage.ts` — satu-satunya tempat menyentuh `localStorage` (`sayagi.token`).
@@ -545,19 +560,30 @@ Frontend hanya membaca variabel ber-prefix `VITE_` (`frontend/.env`), plus `API_
   `ApiError` (status + message + errors).
 - `src/lib/auth.svelte.ts` — class dengan runes `$state`; `login`, `refresh`, `restore`, `logout`,
   `can(privilege)`.
-- `src/App.svelte` — shell Framework7 (App/View/Panel) dan daftar route.
-- `src/routes/*` — halaman `Page`; `Dashboard` memakai `$effect` untuk redirect ke login saat token
-  hilang.
+- `src/App.svelte` — shell aplikasi dan daftar route. Contoh bawaan memakai shell Framework7
+  (App/View/Panel); varian daisyUI memakai layout web biasa.
+- `src/routes/*` — halaman Svelte. Pada contoh Framework7, halaman adalah komponen `Page`;
+  `Dashboard` memakai `$effect` untuk redirect ke login saat token hilang.
 - `src/lib/pwa.ts` — registrasi service worker (production only).
 
 ### 9.5 Styling
+
+Pilih salah satu stack sesuai kebutuhan project; jangan mencampur keduanya.
+
+**Framework7 (mobile app):**
 
 - Framework7 CSS diimpor di `src/app.css` lewat `@import 'framework7/css/bundle'` dan
   `@import 'framework7-icons/css/framework7-icons.css'`.
 - Tema mengikuti platform (`theme: 'auto'`): iOS di perangkat Apple, Material di Android/desktop.
 - Dark mode mengikuti `prefers-color-scheme` dan ditangani Framework7 (tidak ada toggle manual).
 - Warna brand diset lewat `--f7-theme-color` (oranye) di `src/app.css`.
-- Tidak ada Tailwind/daisyUI; jangan menambahkan framework CSS lain ke `frontend/`.
+
+**daisyUI (web app biasa):**
+
+- Tailwind CSS + daisyUI diimpor di `src/app.css`; jangan mengimpor Framework7 CSS.
+- Gunakan komponen/kelas daisyUI dan utility Tailwind untuk layout web.
+- Dark mode mengikuti `prefers-color-scheme` atau toggle tema project.
+- Jangan menambahkan framework CSS lain di luar stack yang dipilih.
 
 ## 10. Routing dan aset statis — hal yang mudah salah
 
@@ -648,7 +674,7 @@ permukaan yang dipakai, lalu petakan kebutuhan fitur:
 | Collection/CRUD sederhana + API | Sayagi CMS (jika panel dipilih) | `/panel/cms` (schema builder) → `/api/v1/{slug}` |
 | Backoffice/CRUD/datatable | Sayagi panel (jika dipilih) | `plugin/<nama>/app/controller/admin/` + view; `#[RequirePrivilege]` |
 | Halaman publik, landing, form, laporan, UI desktop | Halaman sayagi (jika dipilih) | `app/pages/{slug}/` atau `plugin/<nama>/app/` |
-| Alur SPA/mobile/offline/UI interaktif | Svelte PWA (jika dipilih) | `frontend/src/routes/` |
+| Alur SPA/mobile/offline/UI interaktif | Svelte (jika dipilih) | `frontend/src/routes/` (Framework7 untuk mobile, daisyUI untuk web) |
 | Data untuk Svelte atau klien lain | API JSON | `app/controller/Api/` atau `plugin/<nama>/app/controller/api/` |
 
 Satu fitur boleh memakai beberapa permukaan sekaligus. Jangan menduplikasi fitur yang sama tanpa
@@ -679,7 +705,11 @@ alasan kuat (mis. versi ringkas untuk mobile). Implementasi dimulai dari plugin 
 
 3. Validasi input dengan `webman/validation` (`app\validation\*Validator` atau `#[Validate]`); jangan pernah mengembalikan `password`, `token`, `otp`, atau `session_id`.
 
-### 13.2 Menambah halaman Svelte (Framework7)
+### 13.2 Menambah halaman Svelte (Framework7 atau daisyUI)
+
+Pilih varian sesuai UI stack yang disepakati saat kickoff.
+
+**Framework7 (mobile app).**
 
 1. Buat `frontend/src/routes/Products.svelte` dengan root `<Page>` + `<Navbar>`:
 
@@ -714,6 +744,34 @@ alasan kuat (mis. versi ringkas untuk mobile). Implementasi dimulai dari plugin 
 
 3. Navigasi dengan `href="/products/"` pada komponen F7, atau `f7router.navigate('/products/')`.
 4. Jalankan `npm --prefix frontend run check`.
+
+**daisyUI (web app biasa).**
+
+1. Buat komponen Svelte biasa tanpa Framework7:
+
+   ```svelte
+   <script lang="ts">
+     let products = $state<{ id: number; name: string }[]>([])
+   </script>
+
+   <div class="p-4 space-y-4">
+     <h1 class="text-2xl font-bold">Produk</h1>
+     <div class="card bg-base-100 shadow">
+       <div class="card-body">
+         {#each products as product (product.id)}
+           <div class="flex items-center justify-between">
+             <span>{product.name}</span>
+             <button class="btn btn-primary btn-sm" type="button">Detail</button>
+           </div>
+         {/each}
+       </div>
+     </div>
+   </div>
+   ```
+
+2. Daftarkan komponen di router Svelte/history yang dipilih project.
+3. Sesuaikan `config/route.php` dan fallback `/spa/` jika tidak lagi memakai hash `#!/`.
+4. Jangan mengimpor Framework7 CSS/JS; jalankan `npm --prefix frontend run check`.
 
 ### 13.3 Menambah halaman publik Webman
 
@@ -939,10 +997,11 @@ plugin, dan route yang dipilih merespons sesuai harapan.
 | Tiga permukaan fitur yang setara | Project memilih permukaan sesuai kebutuhan, bukan peran bawaan | Peruntukan ditentukan saat kickoff (§1.2) |
 | Sayagi panel untuk backoffice | Semua modul admin sudah ada; menulis ulang mahal | Session auth; route plugin di `/app/<fitur>` |
 | Halaman sayagi untuk PHP/SSR | Cocok untuk halaman publik, dashboard, form, laporan, UI desktop | Halaman baru ditambah di `app/pages/` atau plugin |
-| Svelte untuk SPA/PWA | Mobile-first, installable, app shell offline, HMR cepat | Butuh JWT + CORS bila origin terpisah |
+| Svelte untuk SPA/PWA | Installable, app shell offline, HMR cepat; UI dipilih sesuai target | Butuh JWT + CORS bila origin terpisah |
 | Fitur baru sebagai plugin | Batas modul jelas; migration/route/controller/view di satu tempat | Perlu struktur plugin; contoh `plugin/todo/` |
 | Headless CMS sayagi 0.7 | Schema builder + REST API otomatis tanpa controller per collection | Route CMS di `/api/v1`; unknown `/api/*` ditangani `ApiNotFoundMiddleware` |
-| Framework7 router + hash `#!/` | Tidak perlu rewrite server; transisi halaman native-style | URL berisi `#!/`; SEO terbatas |
+| Framework7 untuk mobile app | Transisi native-style, page stack, pull-to-refresh, hash `#!/` | URL berisi `#!/`; SEO terbatas; bundle lebih besar |
+| daisyUI + Tailwind untuk web app | Komponen web biasa tanpa Framework7, styling utility-first | Perlu router history + penyesuaian fallback server |
 | Base `/spa/`, bukan `/app/` | `/app/{plugin}` reserved Webman | Sedikit tidak lazim, tetapi aman |
 | JWT + Phpass + `jwt_sessions` | Satu sumber user dengan panel; token bisa dicabut per perangkat | Setiap request terautentikasi membaca tabel sesi (murah, terindeks `jti`) |
 | Kode error terpusat + katalog digenerate | Pesan konsisten, support bisa menelusuri `SBZ-*`, frontend/backend tidak drift | Wajib menjalankan `error:catalog` setiap menambah kode |
@@ -965,12 +1024,12 @@ plugin, dan route yang dipilih merespons sesuai harapan.
 7. **CORS CMS default `*`.** `config/plugin/yllumi/sayagi/app.php` → `cms.cors_origin` membuka semua origin; batasi ke origin tepercaya di produksi.
 8. **Revokasi JWT berbasis tabel.** Token dicabut lewat `jwt_sessions` (logout, rotasi, logout global, cabut perangkat). Token lama yang tidak punya baris sesi tetap valid; hapus/rotasi `JWT_SECRET` untuk membatalkan semuanya.
 9. **Tidak ada SSR untuk SPA.** Halaman web yang SEO-friendly harus memakai `app/pages` (PHP) atau menambahkan prerender.
-10. **Dua design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Framework7) punya komponen berbeda; jangan campur.
+10. **Jangan campur design system.** Panel sayagi (Bootstrap/Alpine) dan SPA (Framework7 atau daisyUI) punya komponen berbeda. Jangan mencampur Framework7 dan daisyUI/Tailwind dalam satu frontend.
 11. **Kompatibilitas versi.** Svelte 5 + Vite 8 + Vitest 5 + ESLint 10 membutuhkan Node 22+.
-12. **Ukuran bundle Framework7.** `framework7/bundle` menambah ±265 KB gzip JS dan ±74 KB gzip CSS. Untuk mengecilkan, impor komponen F7 satu per satu atau code-split route dengan `asyncComponent`.
-13. **`View` tanpa `url`.** Jangan set `url="/"` saat inisialisasi `<View main>`; itu menimpa hash sehingga deep link `#!/dashboard/` selalu jatuh ke beranda.
-14. **`ListInput` tidak memakai `bind:value`.** Gunakan `onInput={(e) => (state = e.target.value)}` (prop `value` hanya satu arah).
-15. **Slot Navbar berupa snippet.** `NavLeft`/`NavRight` adalah komponen; isi slot navbar sebaiknya memakai `{#snippet left()}` / `{#snippet right()}` agar berada di dalam `.navbar-inner`.
+12. **Ukuran bundle Framework7 (varian Framework7).** `framework7/bundle` menambah ±265 KB gzip JS dan ±74 KB gzip CSS. Untuk mengecilkan, impor komponen F7 satu per satu atau code-split route dengan `asyncComponent`.
+13. **`View` tanpa `url` (varian Framework7).** Jangan set `url="/"` saat inisialisasi `<View main>`; itu menimpa hash sehingga deep link `#!/dashboard/` selalu jatuh ke beranda.
+14. **`ListInput` tidak memakai `bind:value` (varian Framework7).** Gunakan `onInput={(e) => (state = e.target.value)}` (prop `value` hanya satu arah).
+15. **Slot Navbar berupa snippet (varian Framework7).** `NavLeft`/`NavRight` adalah komponen; isi slot navbar sebaiknya memakai `{#snippet left()}` / `{#snippet right()}` agar berada di dalam `.navbar-inner`.
 16. **Service worker dan cache.** Setelah deploy, pengguna bisa memakai app shell lama sampai SW baru aktif. Naikkan versi `CACHE` di `sw.js` bila strategi berubah.
 17. **PWA butuh HTTPS.** Selain `localhost`, service worker hanya aktif pada secure context.
 18. **Dashboard pengguna memakai session panel.** `/dashboard` mengenali user dari `session('user')` yang di-set saat login `/panel`. Jika nanti dashboard web butuh auth terpisah, tambahkan guard sendiri, bukan membaca session panel dari SPA.

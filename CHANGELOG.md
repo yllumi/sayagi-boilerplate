@@ -48,8 +48,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
   `docs/RECOMMENDED_PACKAGES.md`: `webman/cache`, `webman/limiter`,
   `symfony/translation`, `webman/captcha`, `webman/event`, dan
   `workerman/crontab` — belum ditambahkan ke `require` `composer.json`.
-- Catch-all `/api/{path}` di `config/route.php` mengecualikan `v1` agar route
-  CMS `/api/v1/*` tidak ter-shadow (`BadRouteException`).
+- Kebijakan UI Svelte tidak lagi dikunci ke Framework7: Framework7 dipakai untuk
+  aplikasi mobile, sedangkan daisyUI + Tailwind tanpa Framework7 dipakai untuk
+  aplikasi web biasa. Stack dipilih saat kickoff project.
 - Konfigurasi `tables.cms_*` dan `cms` ditambahkan ke
   `config/plugin/yllumi/sayagi/app.php`.
 - `config/exception.php` mendaftarkan handler pada key `'@'` agar exception di

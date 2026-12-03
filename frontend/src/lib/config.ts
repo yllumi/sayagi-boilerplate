@@ -5,6 +5,6 @@ export const WEB_URL = '/dashboard'
 
 /**
  * Base path the SPA is mounted on ('/' in dev, '/spa/' in production).
- * Framework7 uses it to build hash-style deep links (`#!/dashboard/`).
+ * The chosen router (Framework7 or a history router) builds links from it.
  */
 export const BASE_PATH = import.meta.env.BASE_URL ?? '/'

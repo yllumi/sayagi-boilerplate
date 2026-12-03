@@ -1,4 +1,4 @@
-/* Framework7: mobile-first component framework (iOS + Material themes). */
+/* Framework7 example: mobile-first component framework (iOS + Material themes). */
 @import 'framework7/css/bundle';
 @import 'framework7-icons/css/framework7-icons.css';
 
@@ -25,7 +25,7 @@ body {
   overscroll-behavior-y: contain;
 }
 
-/* Small mobile-only helpers used by the example pages. */
+/* Small helpers used by the Framework7 example pages. */
 .sayagi-hero {
   padding: 24px 0 8px;
 }

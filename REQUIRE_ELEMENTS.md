@@ -129,7 +129,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 - [x] Pesan validasi form yang jelas per field
 	→ respons `errors` per field + `sayagi-field-error` di form login
 - [x] Responsive/mobile-friendly untuk modul dengan kebutuhan lapangan
-	→ Framework7 mobile-first, safe-area, PWA
+	→ UI sesuai kebutuhan: Framework7 untuk mobile app (safe-area, pull-to-refresh) atau daisyUI + Tailwind untuk web app; PWA tetap installable
 
 ---
 

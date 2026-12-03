@@ -12,15 +12,16 @@ untuk admin", "halaman sayagi hanya untuk dashboard web", atau "Svelte hanya unt
 |---|---|---|---|---|
 | **Sayagi panel** | Backoffice siap pakai: CRUD, datatable, headless CMS (schema builder + REST API), menu, privilege, setting, Redis, email | `vendor/yllumi/sayagi`, controller panel di `plugin/*/app/controller/admin/` | `/panel`, route plugin seperti `/app/<fitur>` | Session + Phpass |
 | **Halaman sayagi** | Halaman PHP/SSR: halaman publik, landing, dashboard, form, laporan, atau UI desktop | `app/pages/`, atau `plugin/*/app/` | path bebas, mis. `/`, `/dashboard`, `/todo` | Mengikuti kebutuhan (session panel atau publik) |
-| **Svelte PWA** | Aplikasi SPA installable: mobile-first, app shell offline, juga bisa dipakai untuk UI desktop | `frontend/` → `public/spa/` | `/spa/` | Mengikuti kebutuhan (JWT atau publik) |
+| **Svelte PWA** | Aplikasi SPA installable dengan app shell offline. UI framework dipilih: Framework7 untuk aplikasi mobile, daisyUI + Tailwind untuk aplikasi web biasa | `frontend/` → `public/spa/` | `/spa/` | Mengikuti kebutuhan (JWT atau publik) |
 
 ### Di awal project: tanyakan fitur yang dipakai
 
 Sebelum menulis kode fitur, tanyakan kepada pemilik project:
 
 1. Permukaan mana yang akan dipakai: **sayagi panel**, **halaman sayagi**, **Svelte**, atau kombinasi?
-2. Siapa pengguna setiap permukaan dan autentikasi apa yang dibutuhkan?
-3. Apakah fitur perlu tersedia di lebih dari satu permukaan?
+2. Jika Svelte dipakai: targetnya **aplikasi mobile** (Framework7) atau **aplikasi web biasa** (daisyUI tanpa Framework7)?
+3. Siapa pengguna setiap permukaan dan autentikasi apa yang dibutuhkan?
+4. Apakah fitur perlu tersedia di lebih dari satu permukaan?
 
 Jangan menyimpulkan peruntukan fitur hanya dari nama permukaannya. Peruntukan ditentukan oleh
 kebutuhan project, lalu dipetakan ke satu atau beberapa permukaan yang dipilih.
@@ -70,6 +71,17 @@ Untuk CRUD koleksi sederhana, pertimbangkan **sayagi CMS** (`/panel/cms`) yang o
 dan REST API `/api/v1/{slug}`; gunakan plugin bila fitur membutuhkan logika bisnis, validasi, atau
 alur khusus.
 
+### Memilih UI framework Svelte
+
+Sesuaikan dengan kebutuhan project, jangan mencampur keduanya dalam satu frontend:
+
+- **Aplikasi mobile** → gunakan **Framework7** yang sudah terpasang pada contoh bawaan (page stack,
+  transisi native-style, pull-to-refresh, hash router `#!/`).
+- **Aplikasi web biasa** → gunakan **daisyUI + Tailwind CSS tanpa Framework7**. Tambahkan dependency
+  Tailwind CSS + daisyUI, impor di `frontend/src/app.css`, ganti shell/router sesuai kebutuhan web,
+  dan sesuaikan fallback `/spa/` di `config/route.php` karena tidak lagi memakai hash `#!/`.
+- **PWA tetap installable** pada kedua varian (`frontend/public/manifest.json` + `sw.js`).
+
 ## Fitur
 
 - Tiga permukaan fitur yang setara — sayagi panel, halaman sayagi, dan Svelte PWA — dipilih sesuai kebutuhan project, bukan peran tetap.
@@ -79,11 +91,12 @@ alur khusus.
 - Panel admin sayagi 0.7: user, role, privilege, dynamic entry, **headless CMS** (schema builder, entry CRUD, API key), menu, settings, Redis browser, profil.
 - REST API CMS otomatis di `/api/v1/{slug}` (API key per client, scope/collection/expiry), OpenAPI di `/api/v1/openapi.json`, dan Swagger UI di `/panel/cms/apidoc`.
 - JSON API dengan login JWT yang memverifikasi password lewat `Phpass` milik sayagi (satu sumber user dengan panel).
-- Aplikasi Svelte PWA: Svelte 5 + TypeScript + Vite + **Framework7 9** (`framework7-svelte`) — page transition native-style, komponen mobile (navbar, list, card, FAB, pull-to-refresh), hash router `#!/`, dapat dipakai untuk mobile maupun UI desktop.
-- Contoh halaman Svelte: beranda, login, dashboard (profil, privilege, JWT claims, health check DB/Redis), 404 — memakai komponen Framework7.
+- Aplikasi Svelte PWA: Svelte 5 + TypeScript + Vite. UI framework dipilih sesuai kebutuhan — **Framework7 9** (`framework7-svelte`) untuk aplikasi mobile, atau **daisyUI + Tailwind CSS** tanpa Framework7 untuk aplikasi web biasa.
+- Contoh bawaan memakai Framework7: page transition native-style, komponen mobile (navbar, list, card, FAB, pull-to-refresh), hash router `#!/`. Varian daisyUI memakai komponen web + router history.
+- Contoh halaman Svelte: beranda, login, dashboard (profil, privilege, JWT claims, health check DB/Redis), 404.
 - Contoh halaman sayagi: beranda, dashboard pengguna (`/dashboard`, membaca session panel), todo (`/todo`, memakai API plugin), 404.
 - PWA: manifest, service worker (app shell + runtime cache terbatas, network-first untuk navigasi), ikon 192/512/maskable, theme-color light/dark.
-- Mobile-first: viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
+- Dukungan mobile (contoh Framework7): viewport, safe-area, `theme: 'auto'` (iOS/Material), panel drawer, dan pull-to-refresh.
 - Validasi server-side dengan **`webman/validation`** (illuminate/validation): rule set reusable di `app/validation/`, attribute `#[Validate]`/`#[Param]`, pesan Indonesia, dan error per field pada envelope API.
 - Background job dengan **`webman/redis-queue`**: producer sinkron/async, delayed job, retry otomatis, failed queue, consumer process, dan command demo (`queue:demo`) + statistik (`queue:stats`).
 - Pondasi produksi: katalog kode error `SBZ-*` (dokumen + tipe TypeScript digenerate), structured JSON logging dengan `trace_id`, health/readiness probe, halaman `/status`, audit log, rate limit login, rotasi & pencabutan sesi, feature flag, maintenance mode, dan skrip backup/uji restore.
@@ -116,7 +129,8 @@ CREATE DATABASE sayagi_svelte CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
 ## Membuat project baru
 
 Sebelum menulis fitur, tentukan dulu permukaan yang akan dipakai project ini — **sayagi panel**,
-**halaman sayagi**, **Svelte**, atau kombinasi. Lihat
+**halaman sayagi**, **Svelte**, atau kombinasi. Jika memakai Svelte, tentukan juga targetnya:
+**aplikasi mobile** (Framework7) atau **aplikasi web biasa** (daisyUI tanpa Framework7). Lihat
 [Fitur yang disediakan & peruntukannya](#fitur-yang-disediakan--peruntukannya). Fitur baru kemudian
 dibuat sebagai plugin di `plugin/<nama>/`, mengikuti contoh `plugin/todo/`.
 
@@ -141,7 +155,7 @@ Dalam mode interaktif, langkah `npm install`, migrasi, dan pembuatan admin ditaw
 
 Setelah `composer dev`:
 
-- Aplikasi Svelte (Vite + Framework7): <http://localhost:5473/> (proxy `/api` ke Webman)
+- Aplikasi Svelte (Vite): <http://localhost:5473/> (proxy `/api` ke Webman)
 - Halaman sayagi (dashboard): <http://localhost:8989/dashboard>
 - Panel admin + CMS: <http://localhost:8989/panel>
 - Build PWA: <http://localhost:8989/spa/>
@@ -231,7 +245,7 @@ Semua konfigurasi runtime ada di `.env`. Nilai penting:
 
 Judul situs, logo, dan identitas panel dapat diubah dari `/panel/setting` atau default-nya di `config/plugin/panel/settings/site.yml`.
 
-Frontend (Framework7) punya `.env` sendiri (`frontend/.env`, opsional):
+Frontend Svelte punya `.env` sendiri (`frontend/.env`, opsional):
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -394,7 +408,7 @@ config/
 └── migration.php          # Phinx untuk migrasi aplikasi
 database/migrations/       # migrasi aplikasi (audit_logs, jwt_sessions)
 docs/                      # ERROR_CODES, OPERATIONS, DATA_MIGRATION, modul, OpenAPI
-frontend/                  # Svelte 5 + Vite + TypeScript + Framework7 (PWA)
+frontend/                  # Svelte 5 + Vite + TypeScript (PWA; Framework7 atau daisyUI)
 plugin/                    # app-plugin per fitur (contoh: plugin/todo)
 public/spa/                # hasil build SPA (gitignored)
 scripts/                   # backup.sh, restore.sh, verify-backup.sh, healthcheck.sh
@@ -487,8 +501,9 @@ Environment staging tersedia di `.env.staging.example`; lihat
 | Panel 500 | Cek koneksi MySQL dan jalankan migrasi sayagi. |
 | Aset `/panel_theme/...` 404 | Jalankan `composer install` agar plugin sayagi mem-publish tema. |
 | CORS gagal di dev | Pastikan `CORS_ALLOWED_ORIGINS` memuat origin Vite, atau gunakan proxy Vite (default). |
-| Deep link SPA membuka beranda | Gunakan format Framework7 `#!/dashboard/` (bukan `#/dashboard`), dan jangan set `url` pada `<View>` saat inisialisasi. |
-| Chunk JS besar (~1 MB) | Framework7 bundle memang besar (≈265 KB gzip). Jika perlu, code-split route dengan `asyncComponent`. |
+| Deep link SPA membuka beranda (varian Framework7) | Gunakan format `#!/dashboard/` (bukan `#/dashboard`), dan jangan set `url` pada `<View>` saat inisialisasi. |
+| Deep link SPA 404 (varian daisyUI/history router) | Pastikan fallback `/spa/` di `config/route.php` menyajikan `index.html` untuk path non-hash. |
+| Chunk JS besar (~1 MB, varian Framework7) | Framework7 bundle memang besar (≈265 KB gzip). Jika perlu, code-split route dengan `asyncComponent`. |
 | `Class "Redis" not found` | Ekstensi PHP `redis` belum terpasang. Di Docker sudah termasuk; di host pasang `php-redis`. |
 | Docker memakai DB host, bukan service `mysql` | Pastikan memakai `.env.docker` (bukan `.env`) dan volume `./.env.docker:/app/.env`. |
 | Muncul kode `SBZ-*` di UI | Cari kode di [docs/ERROR_CODES.md](./docs/ERROR_CODES.md), lalu telusuri `trace_id` di `runtime/logs/webman-*.log`. |

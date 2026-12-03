@@ -11,7 +11,7 @@ use support\Request;
 use support\Response;
 
 /**
- * Public JSON API consumed by the Framework7 frontend.
+ * Public JSON API consumed by the Svelte frontend.
  *
  * Accepts both form-encoded and JSON request bodies.
  */

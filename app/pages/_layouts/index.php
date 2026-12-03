@@ -79,7 +79,7 @@
             <nav>
                 <a href="/">Beranda</a>
                 <a href="/dashboard">Dashboard Pengguna</a>
-                <a href="/spa/">Aplikasi Mobile</a>
+                <a href="/spa/">Aplikasi Svelte</a>
                 <a href="/panel">Panel Admin</a>
             </nav>
         </div>

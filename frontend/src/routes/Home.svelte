@@ -64,11 +64,12 @@
   </Navbar>
 
   <Block class="sayagi-hero">
-    <Chip text="Aplikasi mobile · PWA" color="orange" />
+    <Chip text="Aplikasi Svelte · PWA" color="orange" />
     <h1 class="margin-top-half">Webman + Sayagi + Svelte</h1>
     <p>
-      Antarmuka mobile-first berbasis Framework7. Panel <b>/panel</b> dipakai untuk administrasi,
-      sedangkan dashboard pengguna versi web dirender halaman sayagi di <b>/dashboard</b>.
+      Contoh antarmuka Framework7 untuk pengalaman mobile. Panel <b>/panel</b> dipakai untuk
+      administrasi, sedangkan dashboard pengguna versi web dirender halaman sayagi di
+      <b>/dashboard</b>.
     </p>
   </Block>
 
@@ -123,8 +124,8 @@
     />
     <ListItem
       link="/dashboard/"
-      title="Aplikasi mobile"
-      subtitle="SPA Svelte + Framework7, login JWT"
+      title="Aplikasi Svelte"
+      subtitle="Contoh Framework7 untuk mobile, login JWT"
       after="Aktif"
     />
   </List>
