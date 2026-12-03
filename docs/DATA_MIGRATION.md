@@ -148,6 +148,10 @@ Contoh master data yang biasanya wajib:
 Jalankan `composer seed:app` pada environment baru. Dokumentasikan daftar seed
 di README modul.
 
+Starter ini menyediakan seeder awal, tetapi belum menyediakan factory aplikasi.
+Tambahkan factory sesuai kebutuhan proyek bila pengujian membutuhkan data contoh
+yang dapat direproduksi.
+
 ---
 
 ## 7. Kebijakan versi API & database

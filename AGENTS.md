@@ -561,7 +561,9 @@ docker compose down -v
 A change is done when:
 
 1. The behaviour works through the real entry point (HTTP endpoint, Svelte route, or panel page), not only in isolation.
-2. Types, lint, format, tests, and build pass for the touched layer.
+2. Types, lint, format, tests, and build pass for the touched layer. Agree on a
+   minimum coverage target per module for each project; the starter sets no
+   universal threshold.
 3. Docs are updated when the change affects commands, env vars, routing, auth, or deployment:
    - `README.md` for user-facing usage.
    - `ARCHITECTURE.md` for flows/decisions.
