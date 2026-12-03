@@ -101,7 +101,7 @@ masih bertanda `[ ]` adalah keputusan/operasi per proyek, bukan kekurangan kode.
 - [x] Feature flag untuk fitur yang belum siap rilis
 	→ `config/features.php`, `Feature::enabled()`, `GET /api/features`, helper frontend `features.ts`
 - [x] Onboarding developer: README, cara setup lokal, standar coding
-	→ README, AGENTS.md, ARCHITECTURE.md
+	→ README, AGENTS.md, ARCHITECTURE.md, docs/FEATURES.md
 - [x] Kickoff project: tanyakan permukaan fitur yang dipakai (sayagi panel, halaman sayagi, Svelte, atau kombinasi) sebelum menulis fitur
 	→ ARCHITECTURE §1.2; README "Fitur yang disediakan & peruntukannya"
 - [x] Fitur baru dibungkus app-plugin agar modular dan mudah dipakai lintas permukaan

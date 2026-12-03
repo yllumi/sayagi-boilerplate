@@ -1,6 +1,6 @@
 # Arsitektur — Sayagi Svelte Boilerplate
 
-Dokumen ini menjelaskan struktur, alur request, keputusan desain, dan resep ekstensi project. Untuk instruksi agen AI, lihat [AGENTS.md](./AGENTS.md).
+Dokumen ini menjelaskan struktur, alur request, keputusan desain, dan resep ekstensi project. Untuk panduan penggunaan, lihat [README.md](./README.md); untuk spesifikasi fitur, lihat [docs/FEATURES.md](./docs/FEATURES.md). Untuk instruksi agen AI, lihat [AGENTS.md](./AGENTS.md).
 
 ## 1. Tujuan, ruang lingkup, dan peruntukan fitur
 
@@ -208,7 +208,7 @@ Jika nanti SPA dipisah ke origin/port lain (mis. `app.example.com`), cukup:
 ├── database/
 │   ├── migrations/              # audit_logs, jwt_sessions (Phinx)
 │   └── seeds/                   # seeder aplikasi
-├── docs/                        # ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules, openapi
+├── docs/                        # FEATURES, ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules, openapi
 ├── frontend/
 │   ├── public/                  # manifest.json, sw.js, ikon
 │   ├── src/

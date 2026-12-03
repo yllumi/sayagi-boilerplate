@@ -7,6 +7,9 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Added
 
+- `docs/FEATURES.md`: spesifikasi fitur dipindahkan dari README. README kini
+  menjadi panduan penggunaan (quick start, konfigurasi, perintah, deployment,
+  troubleshooting).
 - Upgrade `yllumi/sayagi` ke `^0.7.2`: headless CMS (schema builder, entry CRUD,
   API key per client, REST API `/api/v1`, OpenAPI, Swagger UI), command
   `sayagi:install-admin` dan `sayagi:publish-template`, serta migrasi CMS.

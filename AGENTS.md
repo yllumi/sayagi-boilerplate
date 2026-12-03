@@ -17,7 +17,7 @@ If a request conflicts with this file, ask the user before proceeding.
 - **Ports (dev):** Webman `:8989`, Vite `:5473`.
 - **URLs:** sayagi pages `/`, admin `/panel` (+ CMS `/panel/cms`), JSON API `/api/*`, CMS REST API `/api/v1/*`, SPA `/spa/` (hash routes like `/spa/#!/login/`), probes `/health` + `/health/ready`, status page `/status`.
 - **Package manager:** Composer (backend), npm (frontend). Node 22+.
-- **Canonical docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) (Indonesian), [README.md](./README.md) (Indonesian).
+- **Canonical docs:** [README.md](./README.md) (usage guide, Indonesian), [docs/FEATURES.md](./docs/FEATURES.md) (feature specification, Indonesian), [ARCHITECTURE.md](./ARCHITECTURE.md) (architecture, Indonesian).
 
 Do not introduce a second backend framework, a second auth system, a template engine, or a UI framework
 outside the chosen Svelte stack (Framework7 for mobile apps, daisyUI + Tailwind for regular web apps).
@@ -115,7 +115,7 @@ config/plugin/webman/validation/  validation exception; middleware registered in
 config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
 config/plugin/yllumi/sayagi/ published sayagi config incl. tables + CMS (user-editable, overwritten by sayagi:update)
 database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
-docs/                        ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
+docs/                        FEATURES, ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
 frontend/src/                Svelte app (lib + routes) for the SPA/PWA
 frontend/public/             PWA manifest, service worker, icons
 frontend/tests/              Vitest
@@ -576,8 +576,9 @@ A change is done when:
 
 | File | Purpose | Language |
 |---|---|---|
-| `README.md` | Setup, commands, API, deployment, troubleshooting | Indonesian |
-| `ARCHITECTURE.md` | Feature surfaces (§1), flows, decisions, extension recipes, plugin guide (§13.13), known issues | Indonesian |
+| `README.md` | User-facing usage guide: quick start, configuration, commands, deployment, troubleshooting | Indonesian |
+| `docs/FEATURES.md` | Feature specification: surfaces, panel/CMS, sayagi pages, Svelte PWA, API | Indonesian |
+| `ARCHITECTURE.md` | Architecture, flows, decisions, extension recipes, plugin guide (§13.13), known issues | Indonesian |
 | `AGENTS.md` | AI agent rules, conventions, verification | English |
 | `CHANGELOG.md` | Release notes | Indonesian |
 | `docs/ERROR_CODES.md` | Generated error catalog (source of truth: `ErrorCode.php`) | Indonesian |
