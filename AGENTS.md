@@ -116,6 +116,7 @@ config/plugin/panel/         sayagi menu/privileges/settings (user-editable)
 config/plugin/yllumi/sayagi/ published sayagi config incl. tables + CMS (user-editable, overwritten by sayagi:update)
 database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
 docs/                        FEATURES, ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
+.github/agents/              VS Code Copilot workspace agents (Orchestrator, Builder, Reviewer)
 frontend/src/                Svelte app (lib + routes) for the SPA/PWA
 frontend/public/             PWA manifest, service worker, icons
 frontend/tests/              Vitest
@@ -591,4 +592,5 @@ A change is done when:
 | `docs/openapi.json` | API contract (served at `/api/openapi.json`) | English |
 | `CLAUDE.md` | Claude Code pointer to AGENTS.md | English |
 | `.github/copilot-instructions.md` | GitHub Copilot pointer | English |
+| `.github/agents/` | VS Code Copilot workspace agents: Orchestrator, Builder, Reviewer | English |
 | `.cursor/rules/project.mdc` | Cursor rule pointer | English |

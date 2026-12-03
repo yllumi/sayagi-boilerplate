@@ -315,6 +315,17 @@ tersebut di-skip. Untuk menguji login:
 TEST_ADMIN_USERNAME=admin TEST_ADMIN_PASSWORD='Admin123!' php vendor/bin/phpunit
 ```
 
+## Custom agent VS Code Copilot
+
+Pilih agent dari dropdown **Agent** di VS Code Copilot Chat:
+
+- **Orchestrator** mengatur pekerjaan, dan dapat mendelegasikan implementasi serta review.
+- **Builder** mengimplementasikan perubahan dan menjalankan verifikasi yang relevan.
+- **Reviewer** meninjau perubahan secara read-only; agent ini tidak mengedit file atau menjalankan test.
+
+Definisi workspace agent ada di `.github/agents/`. Untuk tugas besar, pilih **Orchestrator**;
+untuk implementasi atau review langsung, pilih **Builder** atau **Reviewer**.
+
 ---
 
 ## Docker
