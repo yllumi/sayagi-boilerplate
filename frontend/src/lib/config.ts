@@ -1,6 +1,6 @@
 import { base } from '$app/paths'
 
-export const APP_NAME = import.meta.env.VITE_APP_NAME ?? 'Sayagi Svelte'
+export const APP_NAME = import.meta.env.VITE_APP_NAME ?? 'Sayagi'
 
 // PHP pages live outside the SvelteKit base. In dev they are served by Webman
 // on :8989; in production they share the origin with the SPA.

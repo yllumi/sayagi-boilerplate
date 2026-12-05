@@ -23,7 +23,7 @@ final class StatusController
         }
 
         $health = HealthChecks::run(true);
-        $appName = (string) config('app.name', 'Sayagi Svelte');
+        $appName = (string) config('app.name', 'Sayagi');
         $environment = (string) config('app.env', 'production');
         $version = (string) config('app.version', '0.0.0');
         $support = (array) config('ops.support', []);

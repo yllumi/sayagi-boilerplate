@@ -1,5 +1,5 @@
 {
-    "name": "yllumi/sayagi-svelte-boilerplate",
+    "name": "yllumi/sayagi-boilerplate",
     "type": "project",
     "description": "Webman 2 + yllumi/sayagi + SvelteKit starter project: PHP backend, sayagi admin panel, and a SvelteKit (adapter-static) SPA.",
     "keywords": [
@@ -19,8 +19,8 @@
         }
     ],
     "support": {
-        "issues": "https://github.com/yllumi/sayagi-svelte-boilerplate/issues",
-        "source": "https://github.com/yllumi/sayagi-svelte-boilerplate"
+        "issues": "https://github.com/yllumi/sayagi-boilerplate/issues",
+        "source": "https://github.com/yllumi/sayagi-boilerplate"
     },
     "require": {
         "php": ">=8.2",

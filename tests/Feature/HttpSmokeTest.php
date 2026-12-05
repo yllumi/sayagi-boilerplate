@@ -227,7 +227,7 @@ final class HttpSmokeTest extends TestCase
 
         $data = json_decode((string) $manifest->getBody(), true);
 
-        self::assertSame('Sayagi Svelte', $data['name']);
+        self::assertSame('Sayagi', $data['name']);
         self::assertNotEmpty($data['icons']);
 
         foreach ($data['icons'] as $icon) {

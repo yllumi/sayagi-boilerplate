@@ -8,7 +8,7 @@ If a request conflicts with this file, ask the user before proceeding.
 
 ## 1. Project snapshot
 
-- **Name:** `yllumi/sayagi-svelte-boilerplate`
+- **Name:** `yllumi/sayagi-boilerplate`
 - **Purpose:** reusable starter for new Webman applications with the sayagi admin panel and a SvelteKit SPA.
 - **Backend:** PHP >= 8.2, Webman 2.2, Workerman 5.
 - **Admin:** `yllumi/sayagi` 0.7.x (PHP + Bootstrap/Alpine, session auth, headless CMS + REST API).

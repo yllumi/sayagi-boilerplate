@@ -1,4 +1,4 @@
-# Arsitektur — Sayagi Svelte Boilerplate
+# Arsitektur — Sayagi Boilerplate
 
 Dokumen ini menjelaskan struktur, alur request, keputusan desain, dan resep ekstensi project. Untuk panduan penggunaan, lihat [README.md](./README.md); untuk spesifikasi fitur, lihat [docs/FEATURES.md](./docs/FEATURES.md). Untuk instruksi agen AI, lihat [AGENTS.md](./AGENTS.md).
 

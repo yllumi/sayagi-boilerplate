@@ -1,4 +1,4 @@
-# Sayagi Svelte Boilerplate
+# Sayagi Boilerplate
 
 Starter project untuk membuat aplikasi baru dengan **Webman 2**, **[yllumi/sayagi](https://github.com/yllumi/sayagi) 0.7**, dan **SvelteKit 2** (Svelte 5).
 
@@ -37,7 +37,7 @@ Docker membuat database ini otomatis.
 ### 3. Buat dan jalankan project
 
 ```bash
-composer create-project yllumi/sayagi-svelte-boilerplate nama-app
+composer create-project yllumi/sayagi-boilerplate nama-app
 cd nama-app
 
 # Menyalin .env, membuat APP_KEY/JWT_SECRET, npm install,
@@ -115,8 +115,8 @@ Packagist:
 
 ```bash
 composer create-project \
-  --repository='{"type":"vcs","url":"https://github.com/yllumi/sayagi-svelte-boilerplate"}' \
-  yllumi/sayagi-svelte-boilerplate nama-app
+  --repository='{"type":"vcs","url":"https://github.com/yllumi/sayagi-boilerplate"}' \
+  yllumi/sayagi-boilerplate nama-app
 ```
 
 ### Upgrade sayagi 0.6 → 0.7
@@ -149,7 +149,7 @@ Semua konfigurasi runtime ada di `.env`. Nilai yang paling sering diubah:
 
 | Variabel | Default | Keterangan |
 |---|---|---|
-| `APP_NAME` | `Sayagi Svelte` | Nama aplikasi (halaman & panel) |
+| `APP_NAME` | `Sayagi` | Nama aplikasi (halaman & panel) |
 | `APP_ENV` | `local` | `local`, `staging`, `production` |
 | `APP_DEBUG` | `true` | **Set `false` di produksi** |
 | `APP_URL` | `http://localhost:8989` | URL publik Webman |
@@ -178,7 +178,7 @@ Frontend Svelte punya `.env` sendiri (`frontend/.env`, opsional):
 | Variabel | Default | Keterangan |
 |---|---|---|
 | `VITE_API_BASE_URL` | `/api` | Base URL API dari browser |
-| `VITE_APP_NAME` | `Sayagi Svelte` | Nama di UI |
+| `VITE_APP_NAME` | `Sayagi` | Nama di UI |
 | `VITE_WEB_ORIGIN` | kosong | Origin halaman PHP (`/panel`, `/dashboard`); dev default `http://127.0.0.1:8989` |
 | `API_PROXY_TARGET` | `http://127.0.0.1:8989` | Target proxy Vite saat dev |
 

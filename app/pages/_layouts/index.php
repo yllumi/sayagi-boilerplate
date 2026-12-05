@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= htmlspecialchars((string) config('app.name', 'Sayagi Svelte')) ?></title>
+    <title><?= htmlspecialchars((string) config('app.name', 'Sayagi')) ?></title>
     <meta name="description" content="Webman + yllumi/sayagi + Svelte starter project.">
     <link rel="icon" href="/favicon.ico">
     <style>
@@ -74,7 +74,7 @@
         <div class="shell">
             <a class="brand" href="/">
                 <span class="brand-mark">S</span>
-                <?= htmlspecialchars((string) config('app.name', 'Sayagi Svelte')) ?>
+                <?= htmlspecialchars((string) config('app.name', 'Sayagi')) ?>
             </a>
             <nav>
                 <a href="/">Beranda</a>

@@ -40,7 +40,7 @@ final class Setup
         }
 
         self::write($io, '');
-        self::write($io, '<info>Sayagi Svelte setup</info>');
+        self::write($io, '<info>Sayagi setup</info>');
         self::write($io, 'Lokasi: ' . $root);
 
         if (!is_dir($root . '/frontend/node_modules')) {

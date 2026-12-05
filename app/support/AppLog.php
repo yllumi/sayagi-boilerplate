@@ -72,7 +72,7 @@ final class AppLog
 
         return [
             'trace_id' => TraceContext::peek(),
-            'app' => (string) ($app['name'] ?? 'Sayagi Svelte'),
+            'app' => (string) ($app['name'] ?? 'Sayagi'),
             'env' => (string) ($app['env'] ?? 'production'),
             'version' => (string) ($app['version'] ?? '0.0.0'),
         ];

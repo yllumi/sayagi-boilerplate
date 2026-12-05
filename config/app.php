@@ -12,7 +12,7 @@ return [
     'runtime_path' => base_path(false) . DIRECTORY_SEPARATOR . 'runtime',
     'controller_suffix' => 'Controller',
     'controller_reuse' => false,
-    'name' => Env::string('APP_NAME', 'Sayagi Svelte'),
+    'name' => Env::string('APP_NAME', 'Sayagi'),
     'url' => Env::string('APP_URL', 'http://localhost:8989'),
     'env' => Env::string('APP_ENV', 'production'),
     'version' => '0.2.0',

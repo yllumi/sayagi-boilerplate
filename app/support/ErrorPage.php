@@ -18,8 +18,8 @@ final class ErrorPage
         $traceId = $traceId ?? TraceContext::id();
         $detail = $detail;
         $appName = function_exists('config')
-            ? (string) config('app.name', 'Sayagi Svelte')
-            : 'Sayagi Svelte';
+            ? (string) config('app.name', 'Sayagi')
+            : 'Sayagi';
         $support = function_exists('config') ? (array) config('ops.support', []) : [];
         $supportEmail = (string) ($support['email'] ?? '');
         $statusUrl = (string) ($support['status_url'] ?? '/status');

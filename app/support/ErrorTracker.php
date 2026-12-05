@@ -34,7 +34,7 @@ final class ErrorTracker
         }
 
         $payload = [
-            'service' => (string) ($app['name'] ?? 'Sayagi Svelte'),
+            'service' => (string) ($app['name'] ?? 'Sayagi'),
             'environment' => (string) ($app['env'] ?? 'production'),
             'version' => (string) ($app['version'] ?? '0.0.0'),
             'trace_id' => TraceContext::id(),

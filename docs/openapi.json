@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Sayagi Svelte API",
+    "title": "Sayagi API",
     "version": "0.2.0",
     "description": "Kontrak API JSON. Semua respons memakai envelope ApiResponse. Error selalu menyertakan `code` (SBZ-*) dan `trace_id`; katalog lengkap ada di docs/ERROR_CODES.md."
   },

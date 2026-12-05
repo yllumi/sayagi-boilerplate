@@ -6,7 +6,7 @@ setting:
     field: site_title
     label: Website Title
     form: text
-    default: Sayagi Svelte
+    default: Sayagi
   site_desc:
     field: site_desc
     label: Website Description

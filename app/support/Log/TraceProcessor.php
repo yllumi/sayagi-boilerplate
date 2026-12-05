@@ -22,7 +22,7 @@ final class TraceProcessor
 
         $record['datetime'] = $record['datetime']->setTimezone(new \DateTimeZone($timezone));
         $record['extra']['trace_id'] = TraceContext::peek();
-        $record['extra']['app'] = (string) ($app['name'] ?? 'Sayagi Svelte');
+        $record['extra']['app'] = (string) ($app['name'] ?? 'Sayagi');
         $record['extra']['env'] = (string) ($app['env'] ?? 'production');
         $record['extra']['version'] = (string) ($app['version'] ?? '0.0.0');
 
