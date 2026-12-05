@@ -55,7 +55,7 @@ services:
   frontend:
     image: node:22-alpine
     working_dir: /app/frontend
-    command: sh -c "npm install --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    command: sh -c "npm install --no-audit --no-fund && npm run dev"
     ports:
       - "${VITE_PORT:-5473}:5473"
     environment:

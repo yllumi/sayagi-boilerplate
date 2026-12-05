@@ -1,18 +1,16 @@
-/* Framework7 example: mobile-first component framework (iOS + Material themes). */
-@import 'framework7/css/bundle';
-@import 'framework7-icons/css/framework7-icons.css';
+@import 'tailwindcss';
+
+@plugin 'daisyui' {
+  themes:
+    light --default,
+    dark --prefersdark;
+}
 
 :root {
   --sayagi-brand: #f97316;
-}
-
-/* F7 sets its own theme colours; keep the brand orange across themes. */
-:root,
-:root.dark {
-  --f7-theme-color: var(--sayagi-brand);
-  --f7-theme-color-rgb: 249, 115, 22;
-  --f7-theme-color-shade: #ea6a0c;
-  --f7-theme-color-tint: #fb8c3c;
+  /* Keep the brand orange for the default and prefers-color-scheme themes. */
+  --color-primary: var(--sayagi-brand);
+  --color-primary-content: #ffffff;
 }
 
 html,
@@ -25,139 +23,9 @@ body {
   overscroll-behavior-y: contain;
 }
 
-/* Small helpers used by the Framework7 example pages. */
-.sayagi-hero {
-  padding: 24px 0 8px;
-}
-
-.sayagi-hero h1 {
-  font-size: 26px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  margin: 0 0 8px;
-}
-
-.sayagi-hero p {
-  margin: 0;
-  color: var(--f7-block-text-color);
-  font-size: 14px;
-  line-height: 1.6;
-}
-
-.sayagi-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.sayagi-status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--f7-color-green);
-}
-
-.sayagi-status-dot.is-error {
-  background: var(--f7-color-red);
-}
-
+/* Keep long tokens (trace ids, JWT claims) inside their cards. */
 .sayagi-pre {
-  margin: 0;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--f7-page-bg-color, rgba(0, 0, 0, 0.04));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
   overflow-x: auto;
-}
-
-.sayagi-stat-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.sayagi-avatar {
-  display: inline-grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--sayagi-brand) 18%, transparent);
-  color: var(--sayagi-brand);
-  font-size: 20px;
-  font-weight: 700;
-}
-
-/* Keep content clear of the floating action button. */
-.sayagi-has-fab .page-content {
-  padding-bottom: calc(88px + var(--f7-safe-area-bottom, 0px));
-}
-
-/* Reusable loading / empty / error states (StateBlock.svelte). */
-.sayagi-state {
-  padding-top: 32px;
-  padding-bottom: 32px;
-}
-
-.sayagi-state-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin: 0 auto 12px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--f7-color-red) 12%, transparent);
-  color: var(--f7-color-red);
-  font-size: 22px;
-  font-weight: 800;
-}
-
-.sayagi-state-title {
-  font-size: 16px;
-  font-weight: 700;
-}
-
-.sayagi-state-message {
-  max-width: 320px;
-  margin: 6px auto 0;
-  color: var(--f7-block-text-color);
-  font-size: 14px;
-}
-
-.sayagi-state-code {
-  margin: 10px 0 0;
-  color: var(--f7-block-text-color);
-  font-size: 12px;
-  word-break: break-word;
-}
-
-.sayagi-state-code code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  color: var(--f7-theme-color);
-}
-
-.sayagi-state-steps {
-  max-width: 340px;
-  margin: 12px auto 0;
-  padding-left: 18px;
-  color: var(--f7-block-text-color);
-  font-size: 13px;
-  text-align: left;
-}
-
-.sayagi-state-steps li + li {
-  margin-top: 4px;
-}
-
-.sayagi-field-error {
-  margin: 4px 0 0;
-  padding: 0 16px;
-  color: var(--f7-color-red);
-  font-size: 12px;
 }

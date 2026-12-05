@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { Block, Button, Preloader } from 'framework7-svelte'
   import type { ErrorDisplay } from '../errors'
 
   interface Props {
@@ -23,38 +22,47 @@
   )
 
   const resolvedMessage = $derived(message ?? (state === 'error' ? (error?.message ?? '') : ''))
+
+  const iconClass = $derived(
+    state === 'error' ? 'bg-error/10 text-error' : 'bg-base-200 text-base-content/60',
+  )
 </script>
 
-<Block
-  class="sayagi-state text-align-center"
+<div
+  class="py-8 text-center"
   role={state === 'error' ? 'alert' : 'status'}
   aria-live={state === 'error' ? 'assertive' : 'polite'}
 >
   {#if state === 'loading'}
-    <Preloader size="44" />
+    <span class="loading loading-spinner loading-lg text-primary" aria-hidden="true"></span>
   {:else}
-    <div class="sayagi-state-icon" aria-hidden="true">
+    <div
+      class="mx-auto mb-3 grid size-12 place-items-center rounded-full text-xl font-black {iconClass}"
+      aria-hidden="true"
+    >
       {state === 'error' ? '!' : '∅'}
     </div>
   {/if}
 
-  <div class="sayagi-state-title">{resolvedTitle}</div>
+  <h2 class="text-base font-bold">{resolvedTitle}</h2>
 
   {#if resolvedMessage}
-    <p class="sayagi-state-message">{resolvedMessage}</p>
+    <p class="mx-auto mt-1 max-w-md text-sm text-base-content/70">{resolvedMessage}</p>
   {/if}
 
   {#if state === 'error' && error?.code}
-    <p class="sayagi-state-code">
-      Kode error: <code>{error.code}</code>
+    <p class="mt-2 text-xs text-base-content/60">
+      Kode error: <code class="text-primary">{error.code}</code>
       {#if error.traceId}
-        · trace <code>{error.traceId}</code>
+        · trace <code class="text-primary">{error.traceId}</code>
       {/if}
     </p>
   {/if}
 
   {#if state === 'error' && error && error.troubleshooting.length > 0}
-    <ul class="sayagi-state-steps">
+    <ul
+      class="mx-auto mt-3 max-w-md list-disc space-y-1 pl-5 text-left text-sm text-base-content/70"
+    >
       {#each error.troubleshooting as step, index (index)}
         <li>{step}</li>
       {/each}
@@ -62,6 +70,8 @@
   {/if}
 
   {#if actionLabel && onAction}
-    <Button class="margin-top" small tonal onclick={onAction}>{actionLabel}</Button>
+    <button class="btn btn-outline btn-sm mt-4" type="button" onclick={onAction}>
+      {actionLabel}
+    </button>
   {/if}
-</Block>
+</div>

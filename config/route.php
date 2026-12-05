@@ -7,6 +7,7 @@ use app\controller\Api\HealthController as ApiHealthController;
 use app\controller\Api\MeController;
 use app\controller\Api\OpenApiController;
 use app\controller\HealthController;
+use app\controller\SpaController;
 use app\controller\StatusController;
 use app\middleware\ApiAuthMiddleware;
 use app\support\ApiResponse;
@@ -44,32 +45,8 @@ Route::get('/spa', function () {
     return redirect('/spa/');
 });
 
-Route::get('/spa/', function () {
-    $file = public_path('spa/index.html');
-
-    if (!is_file($file)) {
-        return response(
-            '<h1>Frontend belum dibuild</h1>'
-            . '<p>Jalankan <code>npm --prefix frontend install</code> lalu <code>npm --prefix frontend run build</code>.</p>',
-            503,
-            ['Content-Type' => 'text/html; charset=utf-8'],
-        );
-    }
-
-    return response((string) file_get_contents($file), 200, [
-        'Content-Type' => 'text/html; charset=utf-8',
-    ]);
-});
-
-// The bundled Framework7 example uses hash-style URLs (#!/dashboard/). Plain
-// paths are redirected into that form so old links keep working. A daisyUI
-// history-router variant must replace this redirect with an SPA shell fallback.
-Route::get('/spa/{path:.+}', function (string $path) {
-    $target = trim($path, '/');
-
-    if ($target === '') {
-        return redirect('/spa/');
-    }
-
-    return redirect('/spa/#!/' . $target . (str_contains($target, '.') ? '' : '/'));
-});
+// SvelteKit uses history routes (`/spa/dashboard`), so both the root and every
+// deep link receive the same static app shell. Existing assets are served by
+// Webman's static file handler before these routes run.
+Route::get('/spa/', [SpaController::class, 'index']);
+Route::get('/spa/{path:.+}', [SpaController::class, 'fallback']);

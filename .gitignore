@@ -34,6 +34,7 @@
 /frontend/.env.*
 !/frontend/.env.example
 /frontend/dist/
+/frontend/build/
 /frontend/.svelte-kit/
 /frontend/coverage/
 

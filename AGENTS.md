@@ -9,18 +9,18 @@ If a request conflicts with this file, ask the user before proceeding.
 ## 1. Project snapshot
 
 - **Name:** `yllumi/sayagi-svelte-boilerplate`
-- **Purpose:** reusable starter for new Webman applications with the sayagi admin panel and a Svelte SPA.
+- **Purpose:** reusable starter for new Webman applications with the sayagi admin panel and a SvelteKit SPA.
 - **Backend:** PHP >= 8.2, Webman 2.2, Workerman 5.
 - **Admin:** `yllumi/sayagi` 0.7.x (PHP + Bootstrap/Alpine, session auth, headless CMS + REST API).
-- **Frontend:** Svelte 5 + TypeScript + Vite 8 PWA. The Svelte UI stack is chosen at kickoff: **Framework7 9** (`framework7-svelte`) for a mobile app, or **daisyUI + Tailwind CSS** (without Framework7) for a regular web app. The shipped example uses Framework7.
+- **Frontend:** SvelteKit 2 + Svelte 5 + TypeScript 5.9 + Tailwind CSS 4 + daisyUI 5 PWA, built with `@sveltejs/adapter-static` in SPA mode (`ssr = false`, `prerender = false`, `fallback: 'index.html'`). The shipped frontend is a regular web app with SvelteKit history routes.
 - **Database:** MySQL 8 / MariaDB only. Redis is required for the sayagi Redis browser and optional for cache/session.
-- **Ports (dev):** Webman `:8989`, Vite `:5473`.
-- **URLs:** sayagi pages `/`, admin `/panel` (+ CMS `/panel/cms`), JSON API `/api/*`, CMS REST API `/api/v1/*`, SPA `/spa/` (hash routes like `/spa/#!/login/`), probes `/health` + `/health/ready`, status page `/status`.
+- **Ports (dev):** Webman `:8989`, SvelteKit/Vite `:5473`.
+- **URLs:** sayagi pages `/`, admin `/panel` (+ CMS `/panel/cms`), JSON API `/api/*`, CMS REST API `/api/v1/*`, SPA `/spa/` (history routes `/spa/login`, `/spa/dashboard`; legacy `#!/...` links redirect client-side), probes `/health` + `/health/ready`, status page `/status`.
 - **Package manager:** Composer (backend), npm (frontend). Node 22+.
 - **Canonical docs:** [README.md](./README.md) (usage guide, Indonesian), [docs/FEATURES.md](./docs/FEATURES.md) (feature specification, Indonesian), [ARCHITECTURE.md](./ARCHITECTURE.md) (architecture, Indonesian).
 
-Do not introduce a second backend framework, a second auth system, a template engine, or a UI framework
-outside the chosen Svelte stack (Framework7 for mobile apps, daisyUI + Tailwind for regular web apps).
+Do not introduce a second backend framework, a second auth system, a template engine, a second
+client router, or a CSS framework other than daisyUI + Tailwind.
 
 ### Feature surfaces (not fixed roles)
 
@@ -31,12 +31,12 @@ not pre-assigned to a role or device:
 |---|---|---|---|---|
 | **Sayagi panel** | Backoffice: CRUD, datatable, headless CMS (schema builder + REST API), menu, privileges, settings, Redis, email | `vendor/yllumi/sayagi`, plugin admin controllers in `plugin/*/app/controller/admin/` | `/panel`, plugin routes such as `/app/<feature>` | Session + Phpass |
 | **Sayagi pages** | PHP/SSR pages: public pages, landing, dashboard, forms, reports, desktop UI | `app/pages/` or `plugin/*/app/` | any path (`/`, `/dashboard`, `/todo`) | As needed (panel session or public) |
-| **Svelte** | Installable SPA/PWA with an offline shell. UI stack is selected per project: Framework7 for a mobile app, daisyUI + Tailwind for a regular web app | `frontend/` → `public/spa/` | `/spa/` | As needed (JWT or public) |
+| **Svelte** | Installable SPA/PWA with an offline shell, SvelteKit (adapter-static, `ssr = false`) + daisyUI + Tailwind | `frontend/` → `public/spa/` | `/spa/` | As needed (JWT or public) |
 
 At project kickoff, **ask the user which surfaces the project will use** before placing features:
-sayagi panel, sayagi pages, Svelte, or a combination. If Svelte is used, also ask whether the target
-is a **mobile app** (Framework7) or a **regular web app** (daisyUI without Framework7). Do not infer
-the allocation or the UI stack from the surface name.
+sayagi panel, sayagi pages, Svelte, or a combination. The shipped Svelte frontend uses SvelteKit +
+daisyUI + Tailwind; do not infer the allocation from the surface name. If a project needs a different
+UI stack, treat it as a deliberate architectural change and update this file and the docs.
 
 Place features accordingly:
 
@@ -55,9 +55,11 @@ Place features accordingly:
 | Task | Command |
 |---|---|
 | Full setup (env, secrets, npm, migrate, admin) | `composer setup` |
-| Run Webman + Vite together | `composer dev` |
+| Run Webman + SvelteKit dev server together | `composer dev` |
 | Webman only | `composer serve` |
-| Build SPA to `public/spa/` | `composer build` |
+| Build SvelteKit SPA to `public/spa/` | `composer build` |
+| SvelteKit dev server only | `npm --prefix frontend run dev` |
+| SvelteKit production build only | `npm --prefix frontend run build` |
 | Migrate sayagi + plugins | `composer migrate` |
 | Migrate sayagi only (incl. CMS tables) | `php webman migrate sayagi` |
 | Sayagi DB install + first admin | `php webman sayagi:install-admin` |
@@ -98,7 +100,7 @@ app/command/                 console commands: error:catalog, maintenance:*, app
 app/controller/Api/          JSON endpoints (Auth, Me, Health, Features, Audit, OpenAPI)
 app/exception/ValidationException.php  webman/validation -> SBZ-VALIDATION-001
 app/queue/redis/             redis-queue consumers (DemoJob)
-app/controller/              HealthController (/health, /health/ready), StatusController (/status)
+app/controller/              HealthController (/health, /health/ready), StatusController (/status), SpaController (/spa/*)
 app/exception/Handler.php    JSON errors for /api/* + friendly HTML error page
 app/middleware/              Trace, CORS, Maintenance, API 404, JWT auth, asset 404 guard
 app/pages/                   sayagi pages: home, dashboard, todo, notfound (sayagi PageRouter)
@@ -117,8 +119,9 @@ config/plugin/yllumi/sayagi/ published sayagi config incl. tables + CMS (user-ed
 database/migrations/         app-level Phinx migrations (audit_logs, jwt_sessions)
 docs/                        FEATURES, ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules/, openapi.json
 .github/agents/              VS Code Copilot workspace agents (Orchestrator, Builder, Reviewer)
-frontend/src/                Svelte app (lib + routes) for the SPA/PWA
-frontend/public/             PWA manifest, service worker, icons
+frontend/src/                SvelteKit app (app.html, app.css, hooks, routes, lib)
+frontend/src/routes/         SvelteKit file-based routes (+layout.svelte, +page.svelte, +error.svelte)
+frontend/static/             PWA manifest, service worker, icons copied to public/spa/
 frontend/tests/              Vitest
 plugin/todo/                 sample feature plugin (admin + API + migration + view)
 public/spa/                  generated SPA build (gitignored)
@@ -132,7 +135,7 @@ Where to put things:
 
 - New feature → `plugin/<name>/` (see `plugin/todo/`); add only the surface routes the project selected.
 - New JSON endpoint → `plugin/<name>/app/controller/api/` or `app/controller/Api/` + `config/route.php`.
-- New Svelte page/flow → `frontend/src/routes/` + route map in `frontend/src/App.svelte`.
+- New Svelte page/flow → `frontend/src/routes/<path>/+page.svelte`; add navigation in `frontend/src/routes/+layout.svelte` and use `resolve()` for links.
 - New sayagi page → `app/pages/{slug}/PageController.php` + `template.php` + layout in `app/pages/_layouts/index.php`, or a plugin view/controller.
 - New panel feature → sayagi panel controller/view override, gated by `#[RequirePrivilege]`, or a plugin admin controller extending `AdminController`.
 - New table → `php webman make:migration` (writes to `database/migrations/`) + `composer migrate:app`.
@@ -152,7 +155,7 @@ Where to put things:
 
 - `vendor/**` — installed by Composer.
 - `public/panel_theme/**` and `public/page_theme/**` — published by the sayagi plugin.
-- `public/spa/**` — generated by Vite (`composer build`).
+- `public/spa/**` — generated by SvelteKit/adapter-static (`composer build`).
 - `runtime/**` — logs, sessions, cache.
 - `.env`, `.env.docker` — secrets; only `.env.example` / `.env.docker.example` are committed.
 
@@ -165,15 +168,20 @@ Where to put things:
 - Keep locale `id` (`config/translation.php`) and timezone `Asia/Jakarta` (`config/app.php`).
 - MySQL/MariaDB only. Do not switch the migrations to SQLite.
 - Do not rename the SPA base from `/spa/`. `/app/*` is reserved by Webman for app-plugin assets.
-- Choose the Svelte UI stack at kickoff:
-  - **Mobile app** → Framework7 9 (`framework7-svelte`), native-style transitions and hash routing (`#!/`).
-  - **Regular web app** → daisyUI + Tailwind CSS, without Framework7.
-- Do not mix Framework7 and daisyUI/Tailwind in the same frontend unless the project explicitly needs both. Do not add Bootstrap, Material UI, or another CSS framework.
+- The Svelte frontend is **SvelteKit 2 + Svelte 5**, built with `@sveltejs/adapter-static` in SPA mode:
+  `ssr = false`, `prerender = false`, `fallback: 'index.html'`, and `paths.base = '/spa'` in production.
+  Do not switch to `adapter-node`, enable SSR, or add a second client router.
+- Styling is **Tailwind CSS 4 + daisyUI 5** (`@tailwindcss/vite`, `@plugin 'daisyui'` in `src/app.css`).
+  Do not add Bootstrap, Material UI, Framework7, or another CSS framework.
 - Use Svelte 5 runes (`$state`, `$derived`, `$effect`) in `.svelte.ts` modules and components. Do not add Svelte 4-era patterns to new code.
-- If Framework7 is chosen, keep its hash router (`#!/dashboard/`). If daisyUI is chosen, use the Svelte/history router and update `config/route.php` accordingly.
-- Keep the SPA installable as a PWA regardless of UI framework. `frontend/public/manifest.json` and `frontend/public/sw.js` are part of the deliverable; do not break their relative paths or the `/spa/` scope.
+- Use SvelteKit file-based routing. `src/routes/+layout.svelte` is the shell; `src/routes/+layout.ts` sets `ssr = false` and `prerender = false`. Do not add `+page.server.ts`, `+layout.server.ts`, or other server-only modules.
+- Use `resolve()` from `$app/paths` for internal links and `goto()`, and `page` from `$app/state` for the current URL. Do not hardcode `/spa/` in components.
+- External PHP destinations (`/panel`, `/dashboard`, `/status`) must use `rel="external"` and `data-sveltekit-reload` so SvelteKit does not intercept them.
+- Keep the SPA installable as a PWA. `frontend/static/manifest.json` and `frontend/static/sw.js` are part of the deliverable; do not break their relative paths or the `/spa/` scope. The root layout calls `registerServiceWorker(BASE_PATH)`.
 - Do not precache `/api/*` in the service worker. Authenticated responses must stay out of the cache.
 - Keep the manifest extension `.json`; Workerman's MIME map has no `webmanifest` entry.
+- `src/hooks.client.ts` redirects legacy Framework7 hash links (`/spa/#!/dashboard/`) to SvelteKit history routes. Keep that redirect working when the base path changes.
+- `config/route.php` delegates `/spa/` and `/spa/{path}` to `app\controller\SpaController`, which serves the static shell. Do not turn this back into a hash redirect.
 
 ### Recommended optional packages
 
@@ -252,7 +260,7 @@ Where to put things:
 
 ## 6. Frontend conventions
 
-- `frontend/src/App.svelte` owns the route map and shell navigation.
+- `frontend/src/routes/+layout.svelte` owns the shell and navigation; pages are `+page.svelte` files. `src/routes/+layout.ts` sets `ssr = false` and `prerender = false`.
 - `frontend/src/lib/api.ts` is the only HTTP client. Use `api.get/post/put/patch/delete`; do not call `fetch` directly in routes. `ApiError` exposes `status`, `code`, `traceId`, and field `errors`.
 - `frontend/src/lib/auth.svelte.ts` owns auth state. Use `auth.login`, `auth.refresh`, `auth.refreshSession`, `auth.restore`, `auth.logout`, `auth.can(privilege)`; `auth.lastError` is an `ErrorDisplay`.
 - `frontend/src/lib/errors.ts` is the only place that maps error codes to user-facing text. Use `describeError(error)` in UI.
@@ -260,16 +268,12 @@ Where to put things:
 - `frontend/src/lib/storage.ts` is the only module that touches `localStorage`.
 - `frontend/src/lib/pwa.ts` is the only module that registers the service worker (production only).
 - `frontend/src/lib/components/StateBlock.svelte` is the shared loading/empty/error view. Use it so every module shows the error code and trace id consistently.
-- Navigate with the chosen router:
-  - Framework7: `Link`, `ListItem link`, `Button href`, or `f7router.navigate('/path/')`.
-  - daisyUI: the project's Svelte/history router (`pushState`), or normal anchors for external PHP pages.
-- Do not use `window.location` for in-app navigation unless the destination is an external PHP page.
-- External destinations (PHP pages such as `/dashboard` and `/panel`) must bypass the client router (Framework7 `external`, or a normal anchor).
-- Protected pages must handle the unauthenticated state: redirect to `/login/` and avoid rendering stale data.
+- Navigate with SvelteKit: `resolve()` from `$app/paths` for `href` values and `goto()` from `$app/navigation` for programmatic navigation. Read the current route from `$app/state` (`page.url.pathname`).
+- Do not use `window.location` for in-app navigation unless the destination is an external PHP page. The only intentional use is the legacy hash redirect in `src/hooks.client.ts`.
+- External destinations (PHP pages such as `/dashboard` and `/panel`) must use `rel="external"` and `data-sveltekit-reload`; SvelteKit otherwise intercepts same-origin links.
+- Protected pages must handle the unauthenticated state: redirect to `resolve('/login')` and avoid rendering stale data.
 - Use TypeScript. Do not use `any` for API payloads; add types to `src/lib/types.ts`.
-- Use the selected UI library:
-  - Framework7: `Page`, `Navbar`, `List`, `Card`, `Button`, `Fab`, etc. Keep `theme: 'auto'`.
-  - daisyUI: daisyUI component classes/components on top of Tailwind utilities; do not import Framework7 CSS or JS.
+- Use daisyUI component classes on top of Tailwind utilities. Do not import Bootstrap, Material UI, Framework7, or another CSS framework.
 - Accessibility: label inputs, keep buttons `type="button"` unless submitting a form, and preserve keyboard navigation.
 - Tests: add Vitest coverage for pure logic (API wrapper, errors, storage, helpers). Do not test framework internals.
 - Run `npm --prefix frontend run check`, `lint`, `format:check`, and `build` after frontend changes.
@@ -280,22 +284,14 @@ Svelte 5 notes:
 - Runes only work in `.svelte` and `.svelte.ts`/`.svelte.js` files.
 - Do not mix legacy `$:` reactive statements with runes in new code.
 
-Framework7 notes (only when Framework7 is selected):
+SvelteKit notes:
 
-- For the Framework7 variant, `src/main.ts` must call `Framework7.use(Framework7Svelte)` before mounting.
-- Every routed component is a `Page` with a `Navbar`; register it in `f7params.routes` in `src/App.svelte` with a trailing slash (`/products/`).
-- Navbar slots are snippets: `{#snippet left()}` / `{#snippet right()}`. `NavLeft`/`NavRight` are components, not slot children of `Navbar`.
-- Do not pass `url` to `<View main>`; it overrides the location hash and breaks deep links.
-- `ListInput` has no two-way binding: use `onInput={(e) => (value = e.target.value)}`.
-- Page transitions and pull-to-refresh come from Framework7: `<Page ptr onPtrRefresh={(done) => ...}>`.
-
-daisyUI notes (only when daisyUI is selected):
-
-- Add Tailwind CSS + daisyUI to `frontend/`; use daisyUI classes/components and Tailwind utilities.
-- Do not import Framework7 CSS, Framework7 JS, or `framework7-svelte` components.
-- Use Svelte 5 runes and `src/lib/api.ts` like any other Svelte app.
-- Choose a Svelte/history router for regular web apps; update `config/route.php` and the `/spa/` fallback if the routing style changes.
-- Keep the PWA manifest, service worker, and `/spa/` base path intact.
+- `svelte.config.js` configures `@sveltejs/adapter-static` with `pages` and `assets` set to `../public/spa`, `fallback: 'index.html'`, and `paths.base = '/spa'` for production (empty in dev).
+- Every route is client-rendered. Do not add server-only modules (`+page.server.ts`, `+layout.server.ts`, `+hooks.server.ts`) or `adapter-node`.
+- `%sveltekit.body%` and `%sveltekit.head%` live in `src/app.html`; static PWA files live in `frontend/static/` and are copied to `public/spa/` by the adapter.
+- `adapter-static` writes the fallback shell to `public/spa/index.html`; `app\controller\SpaController` serves it for deep links such as `/spa/dashboard`.
+- Use `resolve()` rather than string concatenation. The base path is `''` in dev and `/spa` in production.
+- The root layout restores auth once and registers the service worker; do not duplicate that work in each page.
 
 ---
 
@@ -361,7 +357,7 @@ surfaces:
 | Simple collection/CRUD with API | Sayagi panel CMS | `/panel/cms` schema builder → `/api/v1/{slug}` |
 | Backoffice/CRUD/datatable | Sayagi panel | Plugin admin controller + `#[RequirePrivilege]` |
 | Public page, form, report, desktop UI | Sayagi page | `app/pages/{slug}/` or plugin view/controller |
-| SPA/mobile/offline/interactive flow | Svelte app | `frontend/src/routes/` (UI: Framework7 for mobile, daisyUI for web) |
+| SPA/offline/interactive flow | SvelteKit app | `frontend/src/routes/` (SvelteKit history router + daisyUI) |
 | Data for Svelte or other clients | JSON API | `plugin/<name>/app/controller/api/` or `app/controller/Api/` |
 
 ### Add a feature plugin (recommended)
@@ -392,58 +388,29 @@ plugin/<name>/
 
 Reference implementation: `plugin/todo/` plus `app/pages/todo/`.
 
-### Add a Svelte page (Framework7 or daisyUI)
+### Add a SvelteKit page (daisyUI)
 
-Use the UI stack selected at kickoff.
-
-**Framework7 (mobile app).** Create `frontend/src/routes/Products.svelte`:
+Create `frontend/src/routes/products/+page.svelte`:
 
 ```svelte
 <script lang="ts">
-  import { Page, Navbar, Link, List, ListItem } from 'framework7-svelte'
-</script>
+  import { resolve } from '$app/paths'
 
-<Page name="products">
-  <Navbar title="Produk">
-    {#snippet left()}
-      <Link panelOpen="left" iconF7="bars" />
-    {/snippet}
-  </Navbar>
-  <List inset strong>
-    <ListItem title="Contoh" />
-  </List>
-</Page>
-```
-
-Register it in `f7params.routes` in `frontend/src/App.svelte`:
-
-```ts
-const routes = [
-  { path: '/', component: HomePage },
-  { path: '/login/', component: LoginPage },
-  { path: '/dashboard/', component: DashboardPage },
-  { path: '/products/', component: ProductsPage },
-  { path: '(.*)', component: NotFoundPage },
-]
-```
-
-Link with `<ListItem link="/products/" title="Produk" />` or `f7router.navigate('/products/')`.
-
-**daisyUI (regular web app).** Create a normal Svelte component without Framework7:
-
-```svelte
-<script lang="ts">
   let products = $state<{ id: number; name: string }[]>([])
 </script>
 
-<div class="p-4 space-y-4">
+<svelte:head>
+  <title>Produk</title>
+</svelte:head>
+
+<div class="space-y-4">
   <h1 class="text-2xl font-bold">Produk</h1>
   <div class="card bg-base-100 shadow">
     <div class="card-body">
       {#each products as product (product.id)}
         <div class="flex items-center justify-between">
           <span>{product.name}</span>
-          <button class="btn btn-primary btn-sm" type="button">Detail</button>
+          <a class="btn btn-primary btn-sm" href={resolve('/products')}>Detail</a>
         </div>
       {/each}
     </div>
@@ -451,8 +418,16 @@ Link with `<ListItem link="/products/" title="Produk" />` or `f7router.navigate(
 </div>
 ```
 
-Register the component in the chosen Svelte/history router and update server routing if it no longer
-uses `#!/` paths. Do not import `framework7-svelte` or Framework7 CSS for this variant.
+Add navigation in `frontend/src/routes/+layout.svelte` with the same `resolve()` call:
+
+```svelte
+<a class={navClass(resolve('/products'))} href={resolve('/products')}>Produk</a>
+```
+
+Call APIs through `src/lib/api.ts`; navigate programmatically with `goto(resolve('/products'))`.
+The root `+layout.ts` already sets `ssr = false` and `prerender = false`; only add a nested
+`+layout.ts` if that subtree needs different options. Do not add a second router or Framework7.
+The route becomes available at `/spa/products` in production and `/products` in dev.
 
 ### Add an app migration
 
@@ -500,9 +475,10 @@ Before declaring a task complete:
 - [ ] `npm --prefix frontend run lint` passes.
 - [ ] `npm --prefix frontend run format:check` passes.
 - [ ] `npm --prefix frontend run test` passes.
-- [ ] If Framework7 is selected: `/spa/#!/dashboard/` loads the dashboard page on a fresh page load (deep link).
-- [ ] If daisyUI is selected: the chosen Svelte/history router handles a fresh deep link under `/spa/`.
-- [ ] Navigating between pages does not trigger a full reload (Framework7 transition or daisyUI client router).
+- [ ] `/spa/dashboard` loads the dashboard page on a fresh page load (SvelteKit deep link).
+- [ ] A legacy `/spa/#!/dashboard/` URL redirects to `/spa/dashboard` (client hook).
+- [ ] Navigating between pages uses the SvelteKit client router and does not trigger a full reload.
+- [ ] `curl -i http://127.0.0.1:8989/spa/dashboard` returns `200` with the SvelteKit shell, and `curl -i http://127.0.0.1:8989/spa/missing.js` returns `404`.
 - [ ] `composer build` succeeds if frontend code changed.
 - [ ] `curl http://127.0.0.1:8989/health/ready` returns `status: ok` (or a documented degraded reason).
 - [ ] `curl http://127.0.0.1:8989/api/health?deep=1` returns a health payload.
@@ -533,7 +509,7 @@ docker compose down -v
 4. **`sayagi:update` overwrites config.** It force-copies `config/plugin/yllumi/sayagi/*.php` and `config/plugin/panel/settings/*.yml`. Back up customizations first.
 5. **phpdotenv in Webman is mutable.** Values in `.env` override container environment variables. That is why Docker uses a separate `.env.docker` mounted at `/app/.env` instead of `environment:` overrides.
 6. **Redis requires the PHP `redis` extension** (`ext-redis`). Without it, `support\Redis` fails with `Class "Redis" not found`.
-7. **The Framework7 router is hash-based (when Framework7 is selected).** In-app URLs look like `/spa/#!/dashboard/`; a plain path such as `/spa/dashboard` is redirected by `config/route.php`. A daisyUI/history-router variant must update that server redirect and the `/spa/` fallback.
+7. **SvelteKit history routes need a server fallback.** `/spa/dashboard` is not a real file; `app\controller\SpaController` returns `public/spa/index.html` for non-file paths under `/spa/*`. `AssetNotFoundMiddleware` still returns 404 for missing file-like paths. Do not revert this to a hash redirect.
 8. **Two auth systems.** Panel = session cookie; API = JWT. They share the same users table but not sessions. Do not try to read the panel session from the SPA.
 9. **JWT revocation is table-based.** Logout/rotation/logout-all revoke rows in `jwt_sessions`. Tokens without a tracked row remain valid (pre-migration rollout); rotate `JWT_SECRET` to invalidate everything.
 10. **Redis New Key modal (sayagi 0.7.2)** has an upstream Alpine escaping bug. Do not mistake it for a regression in this project; fix by overriding `app/view/overrides/yllumi/sayagi/redis/index.php` if needed.
@@ -551,9 +527,9 @@ docker compose down -v
 22. **`/dashboard` uses the panel session.** It reads `session('user')` set by `/panel/auth/login`. The SPA must never read that cookie; it uses JWT instead.
 23. **PWA requires HTTPS** (except `localhost`). The service worker is registered only in production builds and only no-ops on failure.
 24. **Manifest is `manifest.json`.** Workerman serves unknown extensions as `application/octet-stream`; `.webmanifest` would break installability.
-25. **Framework7 bundle size (Framework7 variant only).** `framework7/bundle` is ~265 KB gzip JS plus ~74 KB gzip CSS. Use `asyncComponent` routes or per-component imports if the budget matters.
-26. **For the Framework7 variant, `Framework7.use(Framework7Svelte)` is mandatory** in `src/main.ts`; without it the app throws `Framework7 is not a constructor`.
-27. **Do not mix UI stacks.** Use Framework7 for mobile apps or daisyUI + Tailwind for regular web apps, not both. Framework7 ships its own reset; mixing it with Tailwind breaks layout. If both are truly needed, isolate them explicitly and document why.
+25. **`ssr = false` is set in `src/routes/+layout.ts`.** Do not remove it or add server-only modules; without it adapter-static tries to prerender dynamic routes and the SPA contract breaks.
+26. **Production base is `/spa`, dev base is empty.** Use `resolve()` from `$app/paths` (and `BASE_PATH` for the service worker); hardcoding `/spa/...` breaks dev, and hardcoding `/...` breaks production.
+27. **SvelteKit intercepts same-origin links.** PHP pages (`/panel`, `/dashboard`, `/status`) need `rel="external"` + `data-sveltekit-reload`. Legacy `#!/` URLs are redirected in `src/hooks.client.ts`; keep that hook working when the base path changes.
 
 ---
 
@@ -570,7 +546,7 @@ A change is done when:
    - `ARCHITECTURE.md` for flows/decisions.
    - `AGENTS.md` for agent rules/recipes.
 4. No generated/vendor file or secret is added to the repo.
-5. The change is consistent with the existing patterns (envelope, ErrorCode, validation rule sets, presenter, token storage, selected Svelte UI stack, Pint).
+5. The change is consistent with the existing patterns (envelope, ErrorCode, validation rule sets, presenter, token storage, SvelteKit + daisyUI stack, Pint).
 6. A new feature lives in `plugin/<name>/` unless there is a stated reason to keep it in `app/`.
 
 ---
@@ -580,7 +556,7 @@ A change is done when:
 | File | Purpose | Language |
 |---|---|---|
 | `README.md` | User-facing usage guide: quick start, configuration, commands, deployment, troubleshooting | Indonesian |
-| `docs/FEATURES.md` | Feature specification: surfaces, panel/CMS, sayagi pages, Svelte PWA, API | Indonesian |
+| `docs/FEATURES.md` | Feature specification: surfaces, panel/CMS, sayagi pages, SvelteKit PWA, API | Indonesian |
 | `ARCHITECTURE.md` | Architecture, flows, decisions, extension recipes, plugin guide (§13.13), known issues | Indonesian |
 | `AGENTS.md` | AI agent rules, conventions, verification | English |
 | `CHANGELOG.md` | Release notes | Indonesian |

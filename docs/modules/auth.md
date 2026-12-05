@@ -19,7 +19,7 @@ per perangkat, rotasi token, dan logout global.
 
 ### Login
 
-1. Pengguna membuka `/spa/#!/login/` dan mengisi username/email + password.
+1. Pengguna membuka `/spa/login` dan mengisi username/email + password.
 2. `POST /api/auth/login` memvalidasi input dengan `app/validation/AuthValidator.php`
    (webman/validation), mengecek rate limit, status akun, dan password (phpass).
 3. Server menerbitkan JWT (`jti` unik), mencatat baris `jwt_sessions`, mengisi

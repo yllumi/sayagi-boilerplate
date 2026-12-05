@@ -14,7 +14,7 @@ untuk mobile".
 |---|---|---|---|---|
 | **Sayagi panel** | Backoffice siap pakai: CRUD, datatable, headless CMS (schema builder + REST API), menu, privilege, setting, Redis, email | `vendor/yllumi/sayagi`, controller panel di `plugin/*/app/controller/admin/` | `/panel`, route plugin seperti `/app/<fitur>` | Session + Phpass |
 | **Halaman sayagi** | Halaman PHP/SSR: publik, landing, dashboard, form, laporan, atau UI desktop | `app/pages/`, atau `plugin/*/app/` | path bebas, mis. `/`, `/dashboard`, `/todo` | Mengikuti kebutuhan (session panel atau publik) |
-| **Svelte PWA** | Aplikasi SPA installable dengan app shell offline. UI framework dipilih: Framework7 untuk mobile, daisyUI + Tailwind untuk web biasa | `frontend/` → `public/spa/` | `/spa/` | Mengikuti kebutuhan (JWT atau publik) |
+| **SvelteKit PWA** | Aplikasi SPA installable dengan app shell offline. SvelteKit (`adapter-static`, `ssr = false`) + daisyUI + Tailwind | `frontend/` → `public/spa/` | `/spa/` | Mengikuti kebutuhan (JWT atau publik) |
 
 Aturan:
 
@@ -65,23 +65,26 @@ Aturan:
 - Halaman baru dapat ditambahkan di `app/pages/{slug}/` atau sebagai view/controller plugin.
 - Resep lengkap: [ARCHITECTURE.md §13.3](../ARCHITECTURE.md).
 
-## 4. Svelte PWA (`/spa/`)
+## 4. SvelteKit PWA (`/spa/`)
 
-- Svelte 5 + TypeScript + Vite, build ke `public/spa/`.
-- Installable sebagai PWA: `frontend/public/manifest.json` + `frontend/public/sw.js`.
+- SvelteKit 2 + Svelte 5 + TypeScript, build statis dengan `@sveltejs/adapter-static` ke `public/spa/`.
+- Mode SPA: `ssr = false`, `prerender = false`, dan `fallback: 'index.html'`. Base produksi `/spa/`,
+  sedangkan dev server tetap di `/`.
+- Routing memakai history route SvelteKit: `/spa/`, `/spa/login`, `/spa/dashboard`. Deep link
+  dilayani `app\controller\SpaController` yang mengembalikan `public/spa/index.html`; tautan lama
+  `#!/dashboard/` dialihkan ke route baru oleh `src/hooks.client.ts`.
+- UI memakai Tailwind CSS 4 + daisyUI 5 (`frontend/src/app.css`). Shell dan navigasi berada di
+  `src/routes/+layout.svelte`.
+- Installable sebagai PWA: `frontend/static/manifest.json` + `frontend/static/sw.js`. Root layout
+  mendaftarkan service worker hanya pada build produksi.
 - Service worker: app shell, runtime cache terbatas, navigasi network-first, dan tidak pernah
   menyimpan respons `/api/*`.
-- UI framework dipilih saat kickoff:
-  - **Framework7 9** (`framework7-svelte`) untuk aplikasi mobile: page stack, transisi native-style,
-    pull-to-refresh, hash router `#!/`.
-  - **daisyUI + Tailwind CSS tanpa Framework7** untuk aplikasi web biasa: komponen web, utility
-    Tailwind, router Svelte/history.
-- Jangan mencampur Framework7 dan daisyUI/Tailwind dalam satu frontend.
 - Auth memakai JWT (`/api/auth/*`) dengan `src/lib/auth.svelte.ts`; HTTP client di
   `src/lib/api.ts`; error user-facing di `src/lib/errors.ts`.
 - State UI loading/empty/error memakai `src/lib/components/StateBlock.svelte`.
-- Contoh route: beranda, login, dashboard, 404.
-- Jika memakai history router, sesuaikan fallback `/spa/` di `config/route.php`.
+- Contoh route: beranda, login, dashboard, dan halaman error.
+- `config/route.php` mendelegasikan `/spa/` dan `/spa/{path}` ke `SpaController`;
+  `AssetNotFoundMiddleware` menolak aset file-like yang hilang.
 
 ## 5. API
 

@@ -1,34 +1,25 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
-  import {
-    Block,
-    BlockTitle,
-    Button,
-    Card,
-    CardContent,
-    Link,
-    List,
-    ListItem,
-    Navbar,
-    Page,
-  } from 'framework7-svelte'
-  import StateBlock from '../lib/components/StateBlock.svelte'
-  import { api } from '../lib/api'
-  import { auth } from '../lib/auth.svelte'
-  import { PANEL_URL, WEB_URL } from '../lib/config'
-  import { describeError, type ErrorDisplay } from '../lib/errors'
-  import type { FeatureFlags } from '../lib/features'
-  import type { HealthPayload } from '../lib/types'
+  import { goto } from '$app/navigation'
+  import { resolve } from '$app/paths'
+  import StateBlock from '$lib/components/StateBlock.svelte'
+  import { api } from '$lib/api'
+  import { auth } from '$lib/auth.svelte'
+  import { APP_NAME, PANEL_URL, WEB_URL } from '$lib/config'
+  import { describeError, type ErrorDisplay } from '$lib/errors'
+  import type { FeatureFlags } from '$lib/features'
+  import type { HealthPayload } from '$lib/types'
 
-  let { f7router }: { f7router?: { navigate: (url: string, options?: object) => void } } = $props()
+  const loginHref = resolve('/login')
 
   let health = $state<HealthPayload | null>(null)
   let healthError = $state<ErrorDisplay | null>(null)
   let checking = $state(false)
   let features = $state<FeatureFlags | null>(null)
   let featuresError = $state<ErrorDisplay | null>(null)
+  let loaded = $state(false)
+  let redirecting = $state(false)
 
-  async function loadHealth() {
+  async function loadHealth(): Promise<void> {
     checking = true
     healthError = null
 
@@ -42,7 +33,7 @@
     }
   }
 
-  async function loadFeatures() {
+  async function loadFeatures(): Promise<void> {
     featuresError = null
 
     try {
@@ -53,151 +44,207 @@
     }
   }
 
-  function onPtrRefresh(done: () => void) {
-    Promise.all([loadHealth(), loadFeatures()]).finally(done)
-  }
-
-  function logout() {
-    void auth.logout().then(() => f7router?.navigate('/login/', { replaceState: true }))
+  function logout(): void {
+    void auth.logout().then(() => goto(loginHref, { replaceState: true }))
   }
 
   $effect(() => {
-    if (!auth.isAuthenticated && !auth.restoring) {
-      f7router?.navigate('/login/', { replaceState: true })
+    if (!auth.isAuthenticated && !auth.restoring && !redirecting) {
+      redirecting = true
+      void goto(loginHref, { replaceState: true })
     }
   })
 
-  onMount(() => {
-    void (async () => {
-      if (!auth.user && auth.isAuthenticated) {
-        await auth.refresh()
-      }
-      if (auth.isAuthenticated) {
-        await Promise.all([loadHealth(), loadFeatures()])
-      }
-    })()
+  $effect(() => {
+    if (!loaded && auth.isAuthenticated && auth.user) {
+      loaded = true
+      void Promise.all([loadHealth(), loadFeatures()])
+    }
   })
 </script>
 
-<Page name="dashboard" ptr {onPtrRefresh}>
-  <Navbar title="Dashboard">
-    {#snippet left()}
-      <Link panelOpen="left" iconF7="bars" aria-label="Buka menu" />
-    {/snippet}
-    {#snippet right()}
-      {#if auth.isAuthenticated}
-        <Link text="Keluar" onclick={logout} />
-      {/if}
-    {/snippet}
-  </Navbar>
+<svelte:head>
+  <title>Dashboard · {APP_NAME}</title>
+</svelte:head>
 
-  {#if !auth.user}
-    {#if auth.restoring}
-      <StateBlock state="loading" title="Memuat profil" />
-    {:else}
-      <StateBlock
-        state="empty"
-        title="Belum masuk"
-        message="Silakan masuk untuk membuka dashboard."
-        actionLabel="Masuk"
-        onAction={() => f7router?.navigate('/login/', { replaceState: true })}
-      />
-    {/if}
-  {:else}
-    <Card>
-      <CardContent>
-        <div class="row align-items-center">
-          <div class="col-20">
-            <span class="sayagi-avatar">{(auth.user.name ?? 'U').slice(0, 1).toUpperCase()}</span>
+{#if !auth.user}
+  <div class="card bg-base-100 shadow-sm">
+    <div class="card-body">
+      {#if auth.restoring}
+        <StateBlock state="loading" title="Memuat profil" />
+      {:else}
+        <StateBlock
+          state="empty"
+          title="Belum masuk"
+          message="Silakan masuk untuk membuka dashboard."
+          actionLabel="Masuk"
+          onAction={() => goto(loginHref, { replaceState: true })}
+        />
+      {/if}
+    </div>
+  </div>
+{:else}
+  <div class="space-y-6">
+    <section class="card bg-base-100 shadow-sm">
+      <div class="card-body gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-4">
+          <div
+            class="grid size-14 place-items-center rounded-full bg-primary/15 text-xl font-bold text-primary"
+            aria-hidden="true"
+          >
+            {(auth.user.name ?? 'U').slice(0, 1).toUpperCase()}
           </div>
-          <div class="col-80">
-            <div class="item-title"><b>{auth.user.name}</b></div>
-            <div class="item-subtitle">
+          <div>
+            <h1 class="text-2xl font-bold">{auth.user.name}</h1>
+            <p class="text-sm text-base-content/60">
               @{auth.user.username ?? '-'} · {auth.user.email ?? 'email belum diisi'}
+            </p>
+            <div class="mt-1 flex flex-wrap gap-1">
+              <span class="badge badge-outline badge-sm">{auth.user.status}</span>
+              <span class="badge badge-outline badge-sm">{auth.role?.name ?? 'tanpa role'}</span>
+              {#if auth.isSuper}
+                <span class="badge badge-warning badge-sm">superadmin</span>
+              {/if}
             </div>
           </div>
         </div>
-      </CardContent>
-    </Card>
+        <div class="flex flex-wrap gap-2">
+          <button
+            class="btn btn-outline btn-sm"
+            type="button"
+            disabled={checking}
+            onclick={() => void Promise.all([loadHealth(), loadFeatures()])}
+          >
+            {#if checking}<span class="loading loading-spinner loading-xs"></span>{/if}
+            Muat ulang
+          </button>
+          <button class="btn btn-error btn-sm" type="button" onclick={logout}>Keluar</button>
+        </div>
+      </div>
+    </section>
 
-    <BlockTitle>Profil</BlockTitle>
-    <List strong inset dividers>
-      <ListItem title="User ID" after={String(auth.user.id)} />
-      <ListItem title="Status" after={auth.user.status} />
-      <ListItem title="Role" after={auth.role?.name ?? '-'} />
-      <ListItem title="Super" after={auth.isSuper ? 'Ya' : 'Tidak'} />
-      <ListItem title="Login terakhir" after={auth.user.last_login ?? '-'} />
-    </List>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="stat rounded-box bg-base-100 shadow-sm">
+        <div class="stat-title">User ID</div>
+        <div class="stat-value text-2xl">{auth.user.id}</div>
+      </div>
+      <div class="stat rounded-box bg-base-100 shadow-sm">
+        <div class="stat-title">Role</div>
+        <div class="stat-value text-2xl">{auth.role?.name ?? '-'}</div>
+      </div>
+      <div class="stat rounded-box bg-base-100 shadow-sm">
+        <div class="stat-title">Status</div>
+        <div class="stat-value text-2xl">{auth.user.status}</div>
+      </div>
+      <div class="stat rounded-box bg-base-100 shadow-sm">
+        <div class="stat-title">Login terakhir</div>
+        <div class="stat-value text-base">{auth.user.last_login ?? '-'}</div>
+      </div>
+    </div>
 
-    <BlockTitle>Health check</BlockTitle>
-    {#if healthError}
-      <StateBlock state="error" error={healthError} actionLabel="Coba lagi" onAction={loadHealth} />
-    {:else if checking && !health}
-      <StateBlock state="loading" title="Memeriksa dependensi" />
-    {:else if health}
-      <List strong inset dividers>
-        {#each Object.entries(health.checks) as [name, value] (name)}
-          <ListItem title={name} after={value}>
-            {#snippet media()}
-              <span class="sayagi-status-dot {value === 'ok' ? '' : 'is-error'}"></span>
-            {/snippet}
-          </ListItem>
-        {/each}
-        <ListItem title="PHP" after={health.php} />
-      </List>
-      <Block>
-        <Button tonal small onclick={loadHealth} disabled={checking}>Refresh health</Button>
-      </Block>
-    {:else}
-      <StateBlock
-        state="empty"
-        title="Belum ada data"
-        message="Tarikan ke bawah untuk memuat ulang."
-        actionLabel="Periksa sekarang"
-        onAction={loadHealth}
-      />
-    {/if}
+    <div class="grid gap-4 lg:grid-cols-2">
+      <section class="card bg-base-100 shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title text-base">Health check</h2>
+          {#if healthError}
+            <StateBlock
+              state="error"
+              error={healthError}
+              actionLabel="Coba lagi"
+              onAction={() => void loadHealth()}
+            />
+          {:else if checking && !health}
+            <StateBlock state="loading" title="Memeriksa dependensi" />
+          {:else if health}
+            <ul class="divide-y divide-base-200">
+              {#each Object.entries(health.checks) as [name, value] (name)}
+                <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span>{name}</span>
+                  <span class="badge {value === 'ok' ? 'badge-success' : 'badge-error'} badge-sm">
+                    {value}
+                  </span>
+                </li>
+              {/each}
+              <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                <span>PHP</span>
+                <span class="font-medium">{health.php}</span>
+              </li>
+            </ul>
+          {:else}
+            <StateBlock
+              state="empty"
+              title="Belum ada data"
+              actionLabel="Periksa sekarang"
+              onAction={() => void loadHealth()}
+            />
+          {/if}
+        </div>
+      </section>
 
-    <BlockTitle>Fitur aktif</BlockTitle>
-    {#if featuresError}
-      <StateBlock
-        state="error"
-        error={featuresError}
-        actionLabel="Coba lagi"
-        onAction={loadFeatures}
-      />
-    {:else if features}
-      <List strong inset dividers>
-        {#each Object.entries(features) as [name, enabled] (name)}
-          <ListItem title={name} after={enabled ? 'aktif' : 'nonaktif'}>
-            {#snippet media()}
-              <span class="sayagi-status-dot {enabled ? '' : 'is-error'}"></span>
-            {/snippet}
-          </ListItem>
-        {/each}
-      </List>
-    {:else}
-      <StateBlock state="loading" title="Memuat fitur" />
-    {/if}
+      <section class="card bg-base-100 shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title text-base">Fitur aktif</h2>
+          {#if featuresError}
+            <StateBlock
+              state="error"
+              error={featuresError}
+              actionLabel="Coba lagi"
+              onAction={() => void loadFeatures()}
+            />
+          {:else if features}
+            <ul class="divide-y divide-base-200">
+              {#each Object.entries(features) as [name, enabled] (name)}
+                <li class="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span>{name}</span>
+                  <span class="badge {enabled ? 'badge-success' : 'badge-ghost'} badge-sm">
+                    {enabled ? 'aktif' : 'nonaktif'}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          {:else}
+            <StateBlock state="loading" title="Memuat fitur" />
+          {/if}
+        </div>
+      </section>
+    </div>
 
-    <BlockTitle>Privileges</BlockTitle>
-    <Block>
-      <pre class="sayagi-pre">{JSON.stringify(auth.privileges, null, 2)}</pre>
-    </Block>
+    <div class="grid gap-4 lg:grid-cols-2">
+      <section class="card bg-base-100 shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title text-base">Privileges</h2>
+          <pre class="sayagi-pre rounded-box bg-base-200 p-3 text-xs">{JSON.stringify(
+              auth.privileges,
+              null,
+              2,
+            )}</pre>
+        </div>
+      </section>
 
-    <BlockTitle>JWT claims</BlockTitle>
-    <Block>
-      <pre class="sayagi-pre">{JSON.stringify(auth.claims, null, 2)}</pre>
-    </Block>
+      <section class="card bg-base-100 shadow-sm">
+        <div class="card-body">
+          <h2 class="card-title text-base">JWT claims</h2>
+          <pre class="sayagi-pre rounded-box bg-base-200 p-3 text-xs">{JSON.stringify(
+              auth.claims,
+              null,
+              2,
+            )}</pre>
+        </div>
+      </section>
+    </div>
 
-    <BlockTitle>Tautan</BlockTitle>
-    <List strong inset dividers>
-      <ListItem link={WEB_URL} external title="Dashboard web (sayagi)" />
-      <ListItem link={PANEL_URL} external title="Panel admin" />
-    </List>
-
-    <Block>
-      <Button large fill color="red" onclick={logout}>Keluar</Button>
-    </Block>
-  {/if}
-</Page>
+    <section class="card bg-base-100 shadow-sm">
+      <div class="card-body">
+        <h2 class="card-title text-base">Tautan</h2>
+        <div class="flex flex-wrap gap-2">
+          <a class="btn btn-outline btn-sm" href={WEB_URL} rel="external" data-sveltekit-reload>
+            Dashboard web (sayagi)
+          </a>
+          <a class="btn btn-outline btn-sm" href={PANEL_URL} rel="external" data-sveltekit-reload>
+            Panel admin
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+{/if}

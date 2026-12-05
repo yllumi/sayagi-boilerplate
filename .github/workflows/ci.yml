@@ -96,7 +96,7 @@ jobs:
         run: php vendor/bin/phpstan analyse --no-progress --memory-limit=1G
 
   frontend:
-    name: Frontend (Svelte)
+    name: Frontend (SvelteKit)
     runs-on: ubuntu-latest
 
     steps:

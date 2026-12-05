@@ -201,8 +201,8 @@ final class Setup
         self::write($io, '');
         self::write($io, '<info>Langkah berikutnya</info>');
         self::write($io, '  1. composer setup        # env, npm install, migrasi, admin');
-        self::write($io, '  2. composer dev          # webman :8989 + vite :5473');
-        self::write($io, '  3. composer build        # build SPA ke public/spa');
+        self::write($io, '  2. composer dev          # webman :8989 + sveltekit :5473');
+        self::write($io, '  3. composer build        # build SvelteKit ke public/spa');
         self::write($io, '  4. Buka ' . $appUrl . '/spa/ (SPA) dan ' . $appUrl . '/panel (admin)');
         self::write($io, '');
     }

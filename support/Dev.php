@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace support;
 
 /**
- * `composer dev` runner: Webman and Vite in one terminal.
+ * `composer dev` runner: Webman and the SvelteKit (Vite) dev server in one terminal.
  */
 final class Dev
 {

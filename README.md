@@ -1,12 +1,12 @@
 # Sayagi Svelte Boilerplate
 
-Starter project untuk membuat aplikasi baru dengan **Webman 2**, **[yllumi/sayagi](https://github.com/yllumi/sayagi) 0.7**, dan **Svelte 5**.
+Starter project untuk membuat aplikasi baru dengan **Webman 2**, **[yllumi/sayagi](https://github.com/yllumi/sayagi) 0.7**, dan **SvelteKit 2** (Svelte 5).
 
 Boilerplate ini menyediakan tiga permukaan fitur yang bisa dipakai sendiri-sendiri atau bersamaan:
 
 - **Sayagi panel** — backoffice di `/panel`.
 - **Halaman sayagi** — halaman PHP/SSR di `app/pages/`.
-- **Svelte PWA** — aplikasi SPA installable di `/spa/`.
+- **SvelteKit PWA** — SPA installable di `/spa/` (SvelteKit `adapter-static`, `ssr = false`, daisyUI + Tailwind).
 
 Fitur baru sebaiknya dibuat sebagai app-plugin di `plugin/<nama>/` (contoh: [`plugin/todo/`](./plugin/todo/)).
 
@@ -44,7 +44,7 @@ cd nama-app
 # migrasi + seeder, dan admin pertama.
 composer setup
 
-# Webman :8989 + Vite :5473
+# Webman :8989 + Vite/SvelteKit :5473
 composer dev
 ```
 
@@ -54,7 +54,7 @@ Jika semua langkah `composer setup` dilewati, jalankan lagi perintah yang sama k
 
 | URL | Keterangan |
 |---|---|
-| <http://localhost:5473/> | Svelte dev server (Vite, proxy `/api`) |
+| <http://localhost:5473/> | SvelteKit dev server (Vite, proxy `/api`) |
 | <http://localhost:8989/dashboard> | Halaman sayagi (PHP/SSR) |
 | <http://localhost:8989/panel> | Panel admin + CMS |
 | <http://localhost:8989/spa/> | Build PWA |
@@ -63,7 +63,7 @@ Jika semua langkah `composer setup` dilewati, jalankan lagi perintah yang sama k
 ### 5. Login
 
 - **Panel:** `/panel` — gunakan admin yang dibuat `composer setup`.
-- **SPA:** `/spa/` — akun yang sama, login JWT.
+- **SPA:** `/spa/` — akun yang sama, login JWT. Route: `/spa/login`, `/spa/dashboard`.
 - **Dashboard PHP:** `/dashboard` — memakai session panel.
 
 Akun yang sama bisa dipakai di panel dan SPA.
@@ -74,8 +74,8 @@ Akun yang sama bisa dipakai di panel dan SPA.
 
 Sebelum menulis fitur, jawab pertanyaan ini:
 
-1. Permukaan mana yang dipakai: **sayagi panel**, **halaman sayagi**, **Svelte**, atau kombinasi?
-2. Jika Svelte dipakai, targetnya **aplikasi mobile** (Framework7) atau **aplikasi web biasa** (daisyUI + Tailwind tanpa Framework7)?
+1. Permukaan mana yang dipakai: **sayagi panel**, **halaman sayagi**, **SvelteKit**, atau kombinasi?
+2. Apakah permukaan Svelte dipakai? Frontend bawaan memakai SvelteKit (`adapter-static`, `ssr = false`) + daisyUI + Tailwind.
 3. Siapa pengguna tiap permukaan dan autentikasi apa yang dibutuhkan?
 4. Apakah fitur perlu muncul di lebih dari satu permukaan?
 
@@ -84,7 +84,8 @@ Setelah itu:
 - Buat fitur baru sebagai plugin di `plugin/<nama>/`.
 - Untuk CRUD koleksi sederhana, pertimbangkan sayagi CMS di `/panel/cms` yang otomatis membuat tabel
   dan REST API.
-- Jangan mencampur Framework7 dan daisyUI/Tailwind dalam satu frontend.
+- Pertahankan router SvelteKit dan fallback `/spa/` di `config/route.php`; jangan menambahkan router kedua
+  (mis. router hash) di frontend yang sama.
 
 Bacaan lanjutan:
 
@@ -178,6 +179,7 @@ Frontend Svelte punya `.env` sendiri (`frontend/.env`, opsional):
 |---|---|---|
 | `VITE_API_BASE_URL` | `/api` | Base URL API dari browser |
 | `VITE_APP_NAME` | `Sayagi Svelte` | Nama di UI |
+| `VITE_WEB_ORIGIN` | kosong | Origin halaman PHP (`/panel`, `/dashboard`); dev default `http://127.0.0.1:8989` |
 | `API_PROXY_TARGET` | `http://127.0.0.1:8989` | Target proxy Vite saat dev |
 
 Judul situs, logo, dan identitas panel dapat diubah dari `/panel/setting` atau default-nya di
@@ -190,9 +192,9 @@ Judul situs, logo, dan identitas panel dapat diubah dari `/panel/setting` atau d
 | Perintah | Keterangan |
 |---|---|
 | `composer setup` | Env, secret, `npm install`, migrasi + seeder, admin pertama (dengan konfirmasi) |
-| `composer dev` | Webman `:8989` + Vite `:5473` dalam satu terminal |
+| `composer dev` | Webman `:8989` + SvelteKit/Vite `:5473` dalam satu terminal |
 | `composer serve` | Webman saja (`php start.php start`) |
-| `composer build` | Build SPA ke `public/spa/` |
+| `composer build` | Build SvelteKit ke `public/spa/` |
 | `composer migrate` | Migrasi sayagi + semua plugin (`php webman migrate -a`) |
 | `composer seed` | Seeder role sayagi (`SayagiInitSeeder`) |
 | `composer migrate:app` | Migrasi project di `database/migrations/` (Phinx) |
@@ -286,7 +288,7 @@ app/          controller, service, middleware, halaman sayagi, queue
 config/       konfigurasi Webman + sayagi/panel
 database/     migrasi aplikasi + seeder
 docs/         FEATURES, ERROR_CODES, OPERATIONS, DATA_MIGRATION, modules, OpenAPI
-frontend/     Svelte 5 + Vite + TypeScript (PWA; Framework7 atau daisyUI)
+frontend/     SvelteKit 2 + Svelte 5 + daisyUI + Tailwind (PWA)
 plugin/       app-plugin per fitur (contoh: plugin/todo)
 public/spa/   hasil build SPA (gitignored)
 scripts/      backup, restore, verify-backup, healthcheck
@@ -391,8 +393,9 @@ Environment staging tersedia di `.env.staging.example`; lihat
 | Panel 500 | Cek koneksi MySQL dan jalankan migrasi sayagi. |
 | Aset `/panel_theme/...` 404 | Jalankan `composer install` agar plugin sayagi mem-publish tema. |
 | CORS gagal di dev | Pastikan `CORS_ALLOWED_ORIGINS` memuat origin Vite, atau gunakan proxy Vite (default). |
-| Deep link SPA membuka beranda (varian Framework7) | Gunakan format `#!/dashboard/` (bukan `#/dashboard`), dan jangan set `url` pada `<View>` saat inisialisasi. |
-| Deep link SPA 404 (varian daisyUI/history router) | Pastikan fallback `/spa/` di `config/route.php` menyajikan `index.html` untuk path non-hash. |
+| Deep link SPA 404 | Pastikan `composer build` menghasilkan `public/spa/index.html` dan fallback `SpaController` terdaftar di `config/route.php`. |
+| Tautan lama `#!/dashboard/` tidak berpindah | `src/hooks.client.ts` mengalihkan hash lama ke route SvelteKit; pastikan build terbaru dipakai dan `BASE_PATH` benar (`/spa` di produksi). |
+| Halaman SPA kosong / aset 404 | SvelteKit memakai `paths.base: '/spa'` saat build. Pastikan build dijalankan lewat `composer build` dan file disajikan dari `public/spa/`. |
 | `Class "Redis" not found` | Ekstensi PHP `redis` belum terpasang. Di Docker sudah termasuk; di host pasang `php-redis`. |
 | Docker memakai DB host, bukan service `mysql` | Pastikan memakai `.env.docker` (bukan `.env`) dan volume `./.env.docker:/app/.env`. |
 | Muncul kode `SBZ-*` di UI | Cari kode di [docs/ERROR_CODES.md](./docs/ERROR_CODES.md), lalu telusuri `trace_id` di `runtime/logs/webman-*.log`. |

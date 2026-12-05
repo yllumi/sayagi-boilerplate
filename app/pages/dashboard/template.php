@@ -36,7 +36,7 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
             </div>
             <div class="tile">
                 <strong>Aplikasi Svelte</strong>
-                <span><a href="/spa/">Buka PWA</a> — UI Framework7 untuk mobile atau daisyUI untuk web.</span>
+                <span><a href="/spa/">Buka PWA</a> — SvelteKit + daisyUI, login JWT.</span>
             </div>
         </div>
 
@@ -59,7 +59,7 @@ $initial = strtoupper(substr((string) ($currentUser['name'] ?? 'U'), 0, 1));
             </div>
             <div class="tile">
                 <strong>Svelte PWA</strong>
-                <span><a href="/spa/">PWA Svelte</a> dengan login JWT; Framework7 untuk mobile atau daisyUI untuk web.</span>
+                <span><a href="/spa/">PWA SvelteKit</a> dengan login JWT dan daisyUI + Tailwind.</span>
             </div>
             <div class="tile">
                 <strong>Administrasi</strong>

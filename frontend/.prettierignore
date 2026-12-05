@@ -1,4 +1,6 @@
 node_modules
+.svelte-kit
+build
 coverage
 ../public/spa
 package-lock.json

@@ -36,6 +36,13 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Changed
 
+- Frontend Svelte dimigrasikan ke **SvelteKit 2 + `@sveltejs/adapter-static`** dalam mode SPA
+  (`ssr = false`, `prerender = false`, fallback `index.html`). UI diganti dari Framework7 ke
+  **daisyUI 5 + Tailwind CSS 4**. Route `/spa/` kini memakai history route (`/spa/login`,
+  `/spa/dashboard`); tautan lama `#!/...` dialihkan oleh `src/hooks.client.ts`.
+- `/spa/*` dilayani `app\controller\SpaController` dengan fallback `public/spa/index.html`;
+  `AssetNotFoundMiddleware` tetap menolak aset file-like yang hilang. `frontend/static/`
+  menggantikan `frontend/public/` untuk manifest, service worker, dan ikon.
 - Strategi peruntukan fitur: sayagi panel, halaman sayagi, dan Svelte kini diposisikan
   sebagai tiga permukaan fitur yang setara dan dipilih saat kickoff project, bukan
   peran tetap ("panel = admin", "pages = dashboard web", "Svelte = mobile"). Setiap
@@ -62,6 +69,8 @@ Format mengikuti [Keep a Changelog](https://keepachangelog.com/id-ID/1.1.0/) dan
 
 ### Removed
 
+- Dependensi `framework7`, `framework7-svelte`, dan `framework7-icons`; frontend sekarang memakai
+  SvelteKit + daisyUI + Tailwind.
 - `app/support/Validator.php` dan `tests/Unit/ValidatorTest.php` (validator kustom).
 - Shim `public/panel_theme/static/js/initTheme.js` dan pengecualian `.gitignore`-nya;
   layout sayagi 0.7 tidak lagi mereferensikan file tersebut.

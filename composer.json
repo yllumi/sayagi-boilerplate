@@ -1,11 +1,12 @@
 {
     "name": "yllumi/sayagi-svelte-boilerplate",
     "type": "project",
-    "description": "Webman 2 + yllumi/sayagi + Svelte 5 starter project: PHP backend, sayagi admin panel, and a Vite/TypeScript SPA.",
+    "description": "Webman 2 + yllumi/sayagi + SvelteKit starter project: PHP backend, sayagi admin panel, and a SvelteKit (adapter-static) SPA.",
     "keywords": [
         "webman",
         "sayagi",
         "svelte",
+        "sveltekit",
         "vite",
         "boilerplate",
         "starter"

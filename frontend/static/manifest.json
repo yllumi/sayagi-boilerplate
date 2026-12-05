@@ -1,7 +1,7 @@
 {
   "name": "Sayagi Svelte",
   "short_name": "Sayagi",
-  "description": "Aplikasi Webman + yllumi/sayagi + Svelte 5.",
+  "description": "Aplikasi Webman + yllumi/sayagi + SvelteKit.",
   "id": "/spa/",
   "start_url": "./",
   "scope": "./",

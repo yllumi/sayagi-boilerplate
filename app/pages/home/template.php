@@ -2,8 +2,8 @@
     <span class="eyebrow">Starter project</span>
     <h1>Webman + Sayagi + Svelte</h1>
     <p>
-        Tiga permukaan fitur yang setara: panel sayagi, halaman sayagi, dan Svelte PWA.
-        Svelte memakai Framework7 untuk aplikasi mobile atau daisyUI untuk aplikasi web biasa.
+        Tiga permukaan fitur yang setara: panel sayagi, halaman sayagi, dan SvelteKit PWA.
+        Frontend Svelte memakai SvelteKit (adapter-static, ssr=false) dengan daisyUI + Tailwind.
     </p>
 
     <div class="grid">
@@ -17,7 +17,7 @@
         </div>
         <div class="tile">
             <strong>Aplikasi Svelte (PWA)</strong>
-            <span><a href="/spa/">/spa/</a> — SPA Svelte 5 dengan JWT; UI Framework7 untuk mobile atau daisyUI untuk web.</span>
+            <span><a href="/spa/">/spa/</a> — SPA SvelteKit dengan JWT, daisyUI + Tailwind, dan app shell offline.</span>
         </div>
     </div>
 

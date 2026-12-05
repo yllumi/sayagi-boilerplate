@@ -1,5 +1,5 @@
 /*
- * Service worker for the Framework7 PWA served from /spa/.
+ * Service worker for the SvelteKit PWA served from /spa/.
  *
  * Strategy:
  * - Navigations: network-first, fallback to the cached app shell, and refresh
@@ -8,10 +8,12 @@
  *   artifacts from previous releases cannot grow the cache forever.
  * - /api/* and cross-origin requests are never cached.
  */
-const SHELL_CACHE = 'sayagi-spa-shell-v1'
-const RUNTIME_CACHE = 'sayagi-spa-runtime-v1'
+const SHELL_CACHE = 'sayagi-spa-shell-v2'
+const RUNTIME_CACHE = 'sayagi-spa-runtime-v2'
 const RUNTIME_MAX_ENTRIES = 40
-const APP_SHELL = ['./', './index.html', './manifest.json']
+// `./` is the SvelteKit fallback shell. Do not require `./index.html` here:
+// some static hosts serve the fallback for directories only.
+const APP_SHELL = ['./', './manifest.json']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -67,12 +69,19 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone()
-            caches.open(SHELL_CACHE).then((cache) => cache.put('./index.html', copy))
+            caches.open(SHELL_CACHE).then((cache) => {
+              cache.put('./', copy.clone())
+              cache.put('./index.html', copy)
+            })
           }
 
           return response
         })
-        .catch(() => caches.match('./index.html').then((cached) => cached ?? Response.error())),
+        .catch(async () => {
+          const cached = (await caches.match('./index.html')) ?? (await caches.match('./'))
+
+          return cached ?? Response.error()
+        }),
     )
     return
   }

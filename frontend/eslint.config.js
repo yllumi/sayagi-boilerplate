@@ -6,7 +6,14 @@ import svelteConfig from './svelte.config.js'
 
 export default ts.config(
   {
-    ignores: ['node_modules/', 'coverage/', '../public/spa/', 'src/lib/error-catalog.generated.ts'],
+    ignores: [
+      '.svelte-kit/',
+      'build/',
+      'node_modules/',
+      'coverage/',
+      '../public/spa/',
+      'src/lib/error-catalog.generated.ts',
+    ],
   },
   js.configs.recommended,
   ...ts.configs.recommended,
